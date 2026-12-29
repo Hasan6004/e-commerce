@@ -1,7 +1,8 @@
 export interface User {
-  id: number;
+  id: string;
   firstName: string;
   lastName: string;
   email: string;
   role: "customer" | "admin";
+  phone?: string;
 }

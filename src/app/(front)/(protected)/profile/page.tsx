@@ -3,38 +3,52 @@
 import { useFormChanged } from "@/lib/hooks/useFormChanged";
 import { updateUser } from "@/lib/redux/slices/userSlice";
 import { AppDispatch, RootState } from "@/lib/redux/store";
-import { baseButton } from "@/styles/buttonStyles";
+import { handleError } from "@/lib/utils/handleError";
+import { Save, User as UserIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { useDispatch, useSelector } from "react-redux";
 
 const Profile = () => {
-  const { user } = useSelector((state: RootState) => state.user);
+  const { user, loading } = useSelector((state: RootState) => state.user);
 
   const [firstName, setFirstName] = useState<string>(user?.firstName || "");
   const [lastName, setLastName] = useState<string>(user?.lastName || "");
   const [email, setEmail] = useState<string>(user?.email || "");
-  const [password, setPassword] = useState<string>(user?.password || "");
+  const [password, setPassword] = useState<string>("");
   const [phone, setPhone] = useState<string>(user?.phone || "");
 
-  const router = useRouter();
+  useEffect(() => {
+    if (user) {
+      setFirstName(user.firstName || "");
+      setLastName(user.lastName || "");
+      setEmail(user.email || "");
+      setPhone(user.phone || "");
+    }
+  }, [user]);
 
+  const router = useRouter();
   const dispatch = useDispatch<AppDispatch>();
 
-  const handleUpdate = async () => {
+  const handleUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
     try {
       await dispatch(
-        updateUser({ firstName, lastName, email, password, phone })
+        updateUser({
+          firstName,
+          lastName,
+          email,
+          phone,
+          ...(password.trim() ? { password } : {}),
+        }),
       ).unwrap();
       toast.success("اطلاعات با موفقیت به‌روزرسانی شد", {
-        className: "font-vazir text-[16px] mt-10",
+        className: "font-vazir text-[14px] mt-10",
       });
       router.push("/home");
     } catch (error) {
-      toast.error("خطا در به‌روزرسانی اطلاعات", {
-        className: "font-vazir text-[16px] mt-10",
-      });
+      handleError(error);
     }
   };
 
@@ -42,22 +56,40 @@ const Profile = () => {
     firstName: user?.firstName || "",
     lastName: user?.lastName || "",
     email: user?.email || "",
-    password: user?.password || "",
+    password: "",
     phone: user?.phone || "",
   };
 
   const currentValues = { firstName, lastName, email, password, phone };
-
   const isChanged = useFormChanged(initialValues, currentValues);
 
   return (
-    <>
-      <div className="flex justify-center items-center mt-10 p-4">
-        <div className="border-1 border-gray-400 rounded-2xl flex flex-col justify-center items-center gap-8 px-6 py-6 w-[300px]">
-          <div className="flex flex-col gap-4 text-right w-full">
+    <div className="mx-auto max-w-3xl px-5 sm:px-10 py-8 pb-24" dir="rtl">
+      {/* Header */}
+      <div className="mb-8 flex items-center gap-3 rounded-3xl border border-gray-200/80 bg-gradient-to-l from-gray-50 via-white to-gray-100 p-6 sm:p-8 shadow-xs">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-black text-white">
+          <UserIcon className="h-5 w-5" />
+        </div>
+        <div>
+          <h1 className="font-vazir text-[22px] sm:text-[26px] font-bold text-gray-900">
+            مشخصات حساب کاربری
+          </h1>
+          <p className="font-vazir text-[13px] text-gray-500">
+            اطلاعات فردی و امنیتی حساب خود را مدیریت کنید
+          </p>
+        </div>
+      </div>
+
+      {/* Form Card */}
+      <form
+        onSubmit={handleUpdate}
+        className="rounded-3xl border border-gray-200/80 bg-white p-6 sm:p-8 shadow-xs font-vazir"
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <div className="flex flex-col gap-1.5">
             <label
               htmlFor="firstname"
-              className="font-vazir font-medium text-[14px] sm:text-[16px] text-gray-500 w-full"
+              className="text-[13px] font-semibold text-gray-700"
             >
               نام
             </label>
@@ -66,14 +98,14 @@ const Profile = () => {
               id="firstname"
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
-              className="border-b-1 font-vazir text-[14px] sm:text-[16px] font-bold outline-0 py-1 w-full border-blue-100 focus:border-black focus:border-b-2"
-              dir="rtl"
+              className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-[14px] text-gray-900 focus:border-black focus:bg-white focus:outline-none transition"
             />
           </div>
-          <div className="flex flex-col gap-4 text-right w-full">
+
+          <div className="flex flex-col gap-1.5">
             <label
               htmlFor="lastname"
-              className="font-vazir font-medium text-[14px] sm:text-[16px] text-gray-500"
+              className="text-[13px] font-semibold text-gray-700"
             >
               نام خانوادگی
             </label>
@@ -82,65 +114,76 @@ const Profile = () => {
               id="lastname"
               value={lastName}
               onChange={(e) => setLastName(e.target.value)}
-              className="border-b-1 font-vazir text-[14px] sm:text-[16px] font-bold outline-0 py-1 border-blue-100 focus:border-black focus:border-b-2"
-              dir="rtl"
+              className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-[14px] text-gray-900 focus:border-black focus:bg-white focus:outline-none transition"
             />
           </div>
-          <div className="flex flex-col gap-4 text-right w-full">
+
+          <div className="flex flex-col gap-1.5">
             <label
               htmlFor="email"
-              className="font-vazir font-medium text-[14px] sm:text-[16px] text-gray-500 w-full"
+              className="text-[13px] font-semibold text-gray-700"
             >
               ایمیل
             </label>
             <input
-              type="text"
+              type="email"
               id="email"
+              dir="ltr"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="border-b-1 font-vazir text-[14px] sm:text-[16px] font-bold outline-0 py-1 w-full border-blue-100 focus:border-black focus:border-b-2"
+              className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-left text-[14px] text-gray-900 focus:border-black focus:bg-white focus:outline-none transition"
             />
           </div>
-          <div className="flex flex-col gap-4 text-right w-full">
-            <label
-              htmlFor="password"
-              className="font-vazir font-medium text-[14px] sm:text-[16px] text-gray-500 w-full"
-            >
-              رمز عبور
-            </label>
-            <input
-              type="password"
-              id="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="border-b-1 font-vazir text-[14px] sm:text-[16px] font-bold outline-0 py-1 w-full border-blue-100 focus:border-black focus:border-b-2"
-            />
-          </div>
-          <div className="flex flex-col gap-4 text-right w-full">
+
+          <div className="flex flex-col gap-1.5">
             <label
               htmlFor="phone"
-              className="font-vazir font-medium text-[14px] sm:text-[16px] text-gray-500 w-full"
+              className="text-[13px] font-semibold text-gray-700"
             >
               شماره موبایل
             </label>
             <input
               type="text"
               id="phone"
+              dir="ltr"
+              placeholder="09123456789"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="border-b-1 font-vazir text-[14px] sm:text-[16px] font-bold outline-0 py-1 w-full border-blue-100 focus:border-black focus:border-b-2"
+              className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-left text-[14px] text-gray-900 focus:border-black focus:bg-white focus:outline-none transition"
             />
           </div>
+
+          <div className="sm:col-span-2 flex flex-col gap-1.5">
+            <label
+              htmlFor="password"
+              className="text-[13px] font-semibold text-gray-700"
+            >
+              رمز عبور جدید (اختیاری)
+            </label>
+            <input
+              type="password"
+              id="password"
+              dir="ltr"
+              value={password}
+              placeholder="در صورت نیاز به تغییر رمز، رمز جدید را وارد کنید"
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-left text-[14px] text-gray-900 focus:border-black focus:bg-white focus:outline-none transition"
+            />
+          </div>
+        </div>
+
+        <div className="mt-6 flex justify-end border-t border-gray-100 pt-5">
           <button
-            className={`${baseButton}`}
-            disabled={!isChanged}
-            onClick={handleUpdate}
+            type="submit"
+            disabled={!isChanged || loading}
+            className="inline-flex items-center gap-2 rounded-xl bg-black px-6 py-3 font-vazir text-[14px] font-bold text-white shadow-sm transition hover:bg-neutral-800 disabled:opacity-40 cursor-pointer"
           >
-            اعمال
+            <Save className="h-4 w-4" />
+            <span>{loading ? "در حال ذخیره..." : "ذخیره تغییرات"}</span>
           </button>
         </div>
-      </div>
-    </>
+      </form>
+    </div>
   );
 };
 

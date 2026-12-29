@@ -1,21 +1,25 @@
 "use client";
 
 import Pagination from "@/components/ui/pagination/Pagination";
-import api from "@/lib/api/client";
 import formatPrice from "@/lib/utils/formatPrice";
+import formatPersianDate from "@/lib/utils/formatPersianDate";
 import { handleError } from "@/lib/utils/handleError";
-import { Order } from "@/types/order";
-import { useEffect, useState } from "react";
+import { Order, OrderStatus } from "@/types/order";
+import { useCallback, useEffect, useState } from "react";
 import DatePicker, { DateObject } from "react-multi-date-picker";
 import persian from "react-date-object/calendars/persian";
 import persian_fa from "react-date-object/locales/persian_fa";
 import Icon from "react-multi-date-picker/components/icon";
 import removeSlash from "@/lib/utils/removeSlash";
-import { IoMdCloseCircleOutline } from "react-icons/io";
+import OrderInvoiceModal from "@/components/ui/invoice/OrderInvoiceModal";
+import { TableSkeleton } from "@/components/ui/skeleton/Skeletons";
+import { ClipboardList, FileText, Search, X } from "lucide-react";
+import axios from "axios";
+import toast from "react-hot-toast";
 
 type orderTypes = "all" | "shipped" | "processing" | "cancelled" | "delivered";
 
-const filterEqv = {
+const filterEqv: Record<orderTypes, string> = {
   all: "همه",
   shipped: "حمل شده",
   processing: "در حال پردازش",
@@ -23,33 +27,79 @@ const filterEqv = {
   delivered: "تحویل داده شده",
 };
 
-const page = () => {
+const statusOptions: OrderStatus[] = [
+  "در حال پردازش",
+  "حمل شده",
+  "تحویل داده شده",
+  "لغو شده",
+];
+
+const OrderManagementPage = () => {
   const [selectedFilter, setSelectedFilter] = useState<orderTypes>("all");
   const [orders, setOrders] = useState<Order[]>([]);
   const [page, setPage] = useState<number>(1);
   const [totalPages, setTotalPages] = useState<number>(0);
+  const [statusCounts, setStatusCounts] = useState({
+    total: 0,
+    processing: 0,
+    shipped: 0,
+  });
   const [limit] = useState<number>(8);
   const [searchInput, setSearchInput] = useState<string>("");
   const [selectedDate, setSelectedDate] = useState<DateObject | null>(null);
+  const [loadingOrders, setLoadingOrders] = useState<boolean>(true);
+  const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
 
-  const fetchOrders = async () => {
+  const fetchOrders = useCallback(async () => {
+    setLoadingOrders(true);
     try {
-      const statusParam =
-        selectedFilter === "all" ? "" : `&status=${filterEqv[selectedFilter]}`;
+      const params = new URLSearchParams({
+        scope: "all",
+        _page: String(page),
+        _limit: String(limit),
+      });
 
-      const searchParam = searchInput ? `&orderId_like=${searchInput}` : "";
+      if (selectedFilter !== "all") {
+        params.set("status", filterEqv[selectedFilter]);
+      }
+      if (searchInput.trim()) {
+        params.set("search", searchInput.trim());
+      }
+      if (selectedDate) {
+        params.set("date", removeSlash(selectedDate.format()));
+      }
 
-      const dateParam = selectedDate
-        ? `&date=${removeSlash(selectedDate?.format())}`
-        : "";
+      const response = await axios.get<{
+        orders: Order[];
+        totalCount: number;
+        statusCounts?: { total: number; processing: number; shipped: number };
+      }>(`/api/orders?${params.toString()}`, { withCredentials: true });
 
-      const response = await api.get(
-        `/orders?_page=${page}&_limit=${limit}${statusParam}${searchParam}${dateParam}`,
+      setOrders(response.data.orders ?? []);
+      setTotalPages(Math.ceil((response.data.totalCount ?? 0) / limit));
+      if (response.data.statusCounts) {
+        setStatusCounts(response.data.statusCounts);
+      }
+    } catch (error) {
+      handleError(error);
+    } finally {
+      setLoadingOrders(false);
+    }
+  }, [page, limit, selectedFilter, searchInput, selectedDate]);
+
+  const handleStatusChange = async (orderId: string, status: OrderStatus) => {
+    try {
+      await axios.patch(
+        "/api/orders",
+        { orderId, status },
+        { withCredentials: true },
       );
-
-      setOrders(response.data);
-      const totalCount = response.headers["x-total-count"];
-      setTotalPages(Math.ceil(totalCount / limit));
+      setOrders((prev) =>
+        prev.map((o) => (o.orderId === orderId ? { ...o, status } : o)),
+      );
+      toast.success("وضعیت سفارش بروزرسانی شد", {
+        className: "font-vazir text-[14px] mt-10",
+      });
     } catch (error) {
       handleError(error);
     }
@@ -65,217 +115,204 @@ const page = () => {
     setPage(1);
   };
 
-  const handleDateSearch = (date: any) => {
+  const handleDateSearch = (date: DateObject | null) => {
     setSelectedDate(date);
     setPage(1);
   };
 
-  const filteredOrders: Order[] =
-    selectedFilter === "all"
-      ? orders
-      : orders.filter((item) => item.status === filterEqv[selectedFilter]);
-
   useEffect(() => {
     fetchOrders();
-  }, [page, selectedFilter, searchInput, selectedDate]);
+  }, [fetchOrders]);
+
+  const filterChips: { key: orderTypes; label: string }[] = [
+    { key: "all", label: "همه سفارش‌ها" },
+    { key: "processing", label: "در حال پردازش" },
+    { key: "shipped", label: "حمل شده‌ها" },
+    { key: "delivered", label: "تحویل شده‌ها" },
+    { key: "cancelled", label: "لغو شده‌ها" },
+  ];
 
   return (
-    <>
-      <div className="flex flex-col gap-4 items-center lg:flex-row lg:justify-between">
-        <div>
-          <div className="flex items-center justify-between gap-3">
-            <p
-              className="font-vazir text-[14px] sm:text-[16px] font-bold"
-              dir="rtl"
-            >
-              ۱۰۰
-              <span className="text-gray-500 font-normal"> سفارش</span>
-            </p>
-            <p>|</p>
-            <p
-              className="font-vazir text-[14px] sm:text-[16px] font-bold"
-              dir="rtl"
-            >
-              ۷۵
-              <span className="text-gray-500 font-normal"> در حال پردارش</span>
-            </p>
-            <p>|</p>
-            <p
-              className="font-vazir text-[14px] sm:text-[16px] font-bold"
-              dir="rtl"
-            >
-              ۲۵
-              <span className="text-gray-500 font-normal"> حمل شده</span>
-            </p>
+    <div className="space-y-6 pb-20" dir="rtl">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-3xl border border-gray-200/80 bg-gradient-to-l from-gray-50 via-white to-gray-100 p-6 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-black text-white">
+            <ClipboardList className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="font-vazir text-[20px] sm:text-[24px] font-bold text-gray-900">
+              مدیریت سفارش‌ها
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 font-vazir text-[12px] sm:text-[13px] text-gray-600">
+              <span>
+                کل: <strong className="text-black">{formatPrice(statusCounts.total) || "۰"}</strong>
+              </span>
+              <span className="text-gray-300">|</span>
+              <span>
+                در حال پردازش:{" "}
+                <strong className="text-amber-700">{formatPrice(statusCounts.processing) || "۰"}</strong>
+              </span>
+              <span className="text-gray-300">|</span>
+              <span>
+                حمل شده:{" "}
+                <strong className="text-blue-700">{formatPrice(statusCounts.shipped) || "۰"}</strong>
+              </span>
+            </div>
           </div>
         </div>
 
-        <div>
-          <div className="lg:ml-5 ml-3 relative w-full">
-            <div>
-              <input
-                type="text"
-                className="border-1 lg:w-[350px] md:w-[250px] w-full max-w-[650px] lg:text-[16px] text-[14px] rounded-lg lg:p-2 p-1 border-[#6b6b6b] text-right"
-                placeholder="جست‌وجوی سفارش"
-                value={searchInput}
-                onChange={(e) => handleSearch(e.target.value)}
+        {/* Search & Date */}
+        <div className="flex items-center gap-2">
+          <div className="relative w-full sm:w-[280px]">
+            <input
+              type="text"
+              className="w-full rounded-xl border border-gray-200 bg-white pl-10 pr-9 py-2.5 text-right font-vazir text-[13px] sm:text-[14px] text-gray-900 focus:border-black focus:outline-none transition"
+              placeholder="شماره سفارش..."
+              value={searchInput}
+              onChange={(e) => handleSearch(e.target.value)}
+            />
+            <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <div className="absolute left-2.5 top-1/2 -translate-y-1/2 z-[5] cursor-pointer">
+              <DatePicker
+                value={selectedDate}
+                onChange={(date) => handleDateSearch(date as DateObject | null)}
+                render={<Icon />}
+                calendar={persian}
+                locale={persian_fa}
+                maxDate={new DateObject({ calendar: persian })}
+                onOpenPickNewDate={false}
               />
-              <div className="absolute lg:left-2 lg:top-1 left-2 top-0 cursor-pointer hover:text-[black] lg:w-[25px] lg:h-[25px] w-[20px] h-[20px] z-[5]">
-                <DatePicker
-                  value={selectedDate}
-                  onChange={(date) => {
-                    handleDateSearch(date);
-                  }}
-                  render={<Icon />}
-                  calendar={persian}
-                  locale={persian_fa}
-                  maxDate={new DateObject({ calendar: persian })}
-                  onOpenPickNewDate={false}
-                />
-              </div>
             </div>
           </div>
         </div>
       </div>
 
-      <div className="flex flex-col items-center gap-3 mt-5">
-        <div className="flex justify-center items-center w-full" dir="rtl">
-          <div className="flex items-center overflow-x-auto whitespace-nowrap gap-3 mt-5 scrollbar-hide">
+      {/* Filter Pills */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {filterChips.map((chip) => (
             <button
+              key={chip.key}
               type="button"
-              className={`shrink-0 flex flex-row items-center gap-1 border-1 cursor-pointer bg-white text-black font-vazir text-[12px] sm:text-[14px] px-2 py-1 rounded-4xl ${
-                selectedFilter === "all"
-                  ? "border-black border-2 font-bold"
-                  : "border-gray-700"
-              } `}
-              onClick={() => handleFilterChange("all")}
+              onClick={() => handleFilterChange(chip.key)}
+              className={`rounded-xl px-4 py-2 font-vazir text-[12px] sm:text-[13px] transition cursor-pointer ${
+                selectedFilter === chip.key
+                  ? "bg-black text-white font-bold shadow-xs"
+                  : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-100"
+              }`}
             >
-              همه سفارش‌ها
+              {chip.label}
             </button>
-
-            <button
-              type="button"
-              className={`shrink-0 flex flex-row items-center gap-1 border-1 cursor-pointer bg-white text-black font-vazir text-[12px] sm:text-[14px] px-2 py-1 rounded-4xl ${
-                selectedFilter === "processing"
-                  ? "border-black border-2 font-bold"
-                  : "border-gray-700"
-              }
-              `}
-              onClick={() => handleFilterChange("processing")}
-            >
-              در حال پردازش
-            </button>
-
-            <button
-              type="button"
-              className={`shrink-0 flex flex-row items-center gap-1 border-1 cursor-pointer bg-white text-black font-vazir text-[12px] sm:text-[14px] px-2 py-1 rounded-4xl ${
-                selectedFilter === "shipped"
-                  ? "border-black border-2 font-bold"
-                  : "border-gray-700"
-              }
-              `}
-              onClick={() => handleFilterChange("shipped")}
-            >
-              حمل شده‌ها
-            </button>
-
-            <button
-              type="button"
-              className={`shrink-0 flex flex-row items-center gap-1 border-1 cursor-pointer bg-white text-black font-vazir text-[12px] sm:text-[14px] px-2 py-1 rounded-4xl ${
-                selectedFilter === "cancelled"
-                  ? "border-black border-2 font-bold"
-                  : "border-gray-700"
-              }
-              `}
-              onClick={() => handleFilterChange("cancelled")}
-            >
-              لغو شده‌ها
-            </button>
-
-            <button
-              type="button"
-              className={`shrink-0 flex flex-row items-center gap-1 border-1 cursor-pointer bg-white text-black font-vazir text-[12px] sm:text-[14px] px-2 py-1 rounded-4xl ${
-                selectedFilter === "delivered"
-                  ? "border-black border-2 font-bold"
-                  : "border-gray-700"
-              }
-              `}
-              onClick={() => handleFilterChange("delivered")}
-            >
-              تحویل شده‌ها
-            </button>
-          </div>
+          ))}
         </div>
 
         {selectedDate !== null && (
-          <div className="flex justify-center items-center gap-2 border-2 border-black rounded-2xl p-1">
-            <IoMdCloseCircleOutline
-              className="cursor-pointer font-bold text-[14px] sm:text-[16px]"
-              onClick={() => setSelectedDate(null)}
-            />
-            <p className="font-vazir text-[14px] font-medium sm:text-[16px]">
-              {removeSlash(selectedDate?.format())}
-            </p>
+          <div className="inline-flex items-center gap-2 rounded-full border border-gray-300 bg-white px-3 py-1.5 font-vazir text-[13px]">
+            <span>تاریخ: {removeSlash(selectedDate.format())}</span>
+            <button
+              type="button"
+              onClick={() => handleDateSearch(null)}
+              className="text-gray-500 hover:text-black cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
         )}
+      </div>
 
-        {filteredOrders.length === 0 ? (
-          <p className="font-vazir text-[14px] sm:text-[16px] text-center w-full mt-5">
+      {/* Orders Table */}
+      <div className="rounded-3xl border border-gray-200/80 bg-white p-4 sm:p-6 shadow-xs">
+        {loadingOrders ? (
+          <TableSkeleton rows={6} />
+        ) : orders.length === 0 ? (
+          <p className="font-vazir text-[14px] sm:text-[16px] text-center text-gray-500 py-10">
             هیچ سفارشی وجود ندارد
           </p>
         ) : (
-          <div className="mt-5 overflow-x-auto w-full scrollbar-hide">
-            <table className="w-full" dir="rtl">
-              <thead className="font-vazir text-[14px] sm:text-[16px] text-center bg-neutral-secondary-soft border-b rounded-base border-default">
+          <div className="overflow-x-auto w-full rounded-2xl border border-gray-100">
+            <table className="w-full">
+              <thead className="bg-gray-50 font-vazir text-[13px] sm:text-[14px] text-gray-600 text-center border-b border-gray-200">
                 <tr>
-                  <th className="font-bold px-2 sm:px-4 md:px-6 py-3 whitespace-nowrap">
+                  <th className="font-semibold px-4 py-3 whitespace-nowrap">
                     شماره سفارش
                   </th>
-                  <th className="font-bold px-2 sm:px-4 md:px-6 py-3 whitespace-nowrap">
+                  <th className="font-semibold px-4 py-3 whitespace-nowrap">
                     تاریخ
                   </th>
-                  <th className="font-bold px-2 sm:px-4 md:px-6 py-3 whitespace-nowrap">
+                  <th className="font-semibold px-4 py-3 whitespace-nowrap">
                     وضعیت
                   </th>
-                  <th className="font-bold px-2 sm:px-4 md:px-6 py-3 whitespace-nowrap">
+                  <th className="font-semibold px-4 py-3 whitespace-nowrap">
                     مبلغ
+                  </th>
+                  <th className="font-semibold px-4 py-3 whitespace-nowrap">
+                    فاکتور
                   </th>
                 </tr>
               </thead>
-              <tbody>
-                {filteredOrders!?.map((order: Order) => {
-                  return (
-                    <tr
-                      key={order.orderId}
-                      className="cursor-pointer mt-1 border-b border-default text-center"
-                    >
-                      <td className="font-vazir text-[14px] sm:text-[16px] px-2 sm:px-4 md:px-6 py-3 whitespace-nowrap">
-                        {order.orderId}
-                      </td>
-                      <td className="font-vazir text-[14px] sm:text-[16px] px-2 sm:px-4 md:px-6 py-3 whitespace-nowrap">
-                        {order.date}
-                      </td>
-                      <td className="font-vazir text-[14px] sm:text-[16px] px-2 sm:px-4 md:px-6 py-3 whitespace-nowrap">
-                        {order.status}
-                      </td>
-                      <td className="font-vazir text-[14px] sm:text-[16px] px-2 sm:px-4 md:px-6 py-3 whitespace-nowrap">
-                        {formatPrice(order.totalPrice)}
-                      </td>
-                    </tr>
-                  );
-                })}
+              <tbody className="divide-y divide-gray-100">
+                {orders.map((order: Order) => (
+                  <tr
+                    key={order.orderId}
+                    className="hover:bg-gray-50/70 transition text-center font-vazir text-[13px] sm:text-[14px] text-gray-800"
+                  >
+                    <td className="px-4 py-3.5 font-bold whitespace-nowrap">
+                      {order.orderId}
+                    </td>
+                    <td className="px-4 py-3.5 text-gray-500 whitespace-nowrap">
+                      <span dir="ltr" className="inline-block">
+                        {formatPersianDate(order.date)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <select
+                        value={order.status}
+                        onChange={(e) =>
+                          handleStatusChange(
+                            order.orderId,
+                            e.target.value as OrderStatus,
+                          )
+                        }
+                        className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-1.5 text-[13px] font-vazir text-gray-900 focus:border-black focus:bg-white focus:outline-none cursor-pointer"
+                      >
+                        {statusOptions.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-4 py-3.5 font-semibold whitespace-nowrap">
+                      {formatPrice(order.totalPrice)} تومان
+                    </td>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => setInvoiceOrder(order)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-1.5 text-[12px] font-semibold text-gray-700 hover:bg-gray-100 transition cursor-pointer"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        <span>مشاهده</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
         )}
-        {filteredOrders.length > 0 && (
-          <div>
-            <Pagination page={page} setPage={setPage} totalPages={totalPages} />
-          </div>
+        {orders.length > 0 && totalPages > 1 && (
+          <Pagination page={page} setPage={setPage} totalPages={totalPages} />
         )}
       </div>
-    </>
+
+      <OrderInvoiceModal
+        order={invoiceOrder}
+        onClose={() => setInvoiceOrder(null)}
+      />
+    </div>
   );
 };
 
-export default page;
+export default OrderManagementPage;

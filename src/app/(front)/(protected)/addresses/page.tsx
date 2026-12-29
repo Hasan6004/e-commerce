@@ -1,22 +1,19 @@
 import { fetchAddresses } from "@/lib/addresses/queries";
-import { handleError } from "@/lib/utils/handleError";
 import AddressesUI from "./AddressesUI";
 
 const Addresses = async () => {
   const response = await fetchAddresses();
-  console.log(response.addresses);
   if (response.error) {
-    handleError(response.error);
     return (
-      <p className="text-center font-vazir text-[16px]">{response.error}</p>
+      <div className="mx-auto max-w-xl px-5 py-16 text-center" dir="rtl">
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-6 font-vazir text-[15px] text-red-700">
+          {response.error}
+        </div>
+      </div>
     );
   }
 
-  return (
-    <>
-      <AddressesUI addresses={response.addresses!} />
-    </>
-  );
+  return <AddressesUI addresses={response.addresses ?? []} />;
 };
 
 export default Addresses;

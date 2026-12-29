@@ -7,23 +7,27 @@ interface PaginationProps {
 }
 
 const Pagination = ({ page, setPage, totalPages }: PaginationProps) => {
+  if (totalPages <= 1) return null;
+
   return (
-    <div className="flex gap-2 justify-center mt-4">
+    <div className="flex flex-wrap gap-2 justify-center mt-6 font-vazir" dir="rtl">
       <button
-        className="font-vazir text-[14px] font-medium border-1 px-2 py-1 border-gray-400 rounded-xl cursor-pointer"
+        type="button"
+        className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-[13px] font-medium text-gray-700 transition hover:bg-gray-100 disabled:opacity-40 cursor-pointer"
         disabled={page === 1}
         onClick={() => setPage((p) => p - 1)}
       >
-        قبل
+        قبلی
       </button>
 
       {Array.from({ length: totalPages }).map((_, i) => (
         <button
+          type="button"
           key={i}
-          className={`font-vazir text-[14px] border-1 px-2 py-1  rounded-xl cursor-pointer ${
+          className={`rounded-xl px-4 py-2 text-[13px] transition cursor-pointer ${
             page === i + 1
-              ? "font-bold border-black"
-              : "font-medium border-gray-400"
+              ? "bg-black text-white font-bold shadow-xs"
+              : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-100"
           }`}
           onClick={() => setPage(i + 1)}
         >
@@ -32,7 +36,8 @@ const Pagination = ({ page, setPage, totalPages }: PaginationProps) => {
       ))}
 
       <button
-        className="font-vazir text-[14px] font-medium border-1 px-2 py-1 border-gray-400 rounded-xl cursor-pointer"
+        type="button"
+        className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-[13px] font-medium text-gray-700 transition hover:bg-gray-100 disabled:opacity-40 cursor-pointer"
         disabled={page === totalPages}
         onClick={() => setPage((p) => p + 1)}
       >

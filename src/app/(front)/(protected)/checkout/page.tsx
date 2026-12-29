@@ -1,222 +1,357 @@
 "use client";
 
-import AddressModal from "@/components/features/addressModal/AddressModal";
+import AddressModal from "@/app/(front)/(protected)/addresses/components/AddressModal";
 import PriceData from "@/components/ui/priceData/PriceData";
 import { addNewAddress, fetchAddress } from "@/lib/redux/slices/addressSlice";
 import { clearCart } from "@/lib/redux/slices/cartSlice";
 import { createOrder } from "@/lib/redux/slices/orderSlice";
 import { AppDispatch, RootState } from "@/lib/redux/store";
 import { handleError } from "@/lib/utils/handleError";
-import { baseButton } from "@/styles/buttonStyles";
-import { Order } from "@/types/order";
+import { clearCheckout, setCoupon } from "@/lib/redux/slices/checkoutSlice";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { MdOutlineAddLocationAlt, MdOutlineWarning } from "react-icons/md";
+import {
+  CheckCircle2,
+  CreditCard,
+  MapPin,
+  Plus,
+  ShoppingBag,
+} from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
 
-const page = () => {
-  const [selectedAddress, setSelectedAddress] = useState<number | null>(null);
-  const [province, setProvince] = useState<string>("");
-  const [city, setCity] = useState<string>("");
-  const [postalCode, setPostalCode] = useState<string>("");
-  const [address, setAddress] = useState<string>("");
+const CheckoutPage = () => {
+  const [selectedAddress, setSelectedAddress] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    province: "",
+    city: "",
+    postalCode: "",
+    address: "",
+  });
   const [toggleAddressOverlay, setToggleAddressOverlay] =
     useState<boolean>(false);
+  const [submitting, setSubmitting] = useState<boolean>(false);
 
-  const { addresses } = useSelector((state: RootState) => state.address);
+  const { addresses, loading: addressesLoading } = useSelector(
+    (state: RootState) => state.address,
+  );
   const dispatch = useDispatch<AppDispatch>();
   const { user } = useSelector((state: RootState) => state.user);
   const cartItems = useSelector((state: RootState) => state.cart);
-
   const router = useRouter();
 
-  const { prices, discounts, quantities } = useSelector(
-    (state: RootState) => state.checkout
-  );
+  const checkoutState = useSelector((state: RootState) => state.checkout);
 
-  const fetchAddresses = async () => {
+  const computedQuantities =
+    checkoutState.quantities ||
+    cartItems.reduce((acc, item) => acc + item.quantity, 0);
+  const computedPrices =
+    checkoutState.prices ||
+    cartItems.reduce((acc, item) => acc + +item.price * item.quantity, 0);
+  const computedDiscounts =
+    checkoutState.discounts ||
+    cartItems.reduce(
+      (acc, item) =>
+        acc + (+item.price * item.quantity * item.discountPercent) / 100,
+      0,
+    );
+
+  const fetchAddresses = useCallback(async () => {
+    if (!user?.id) return;
     try {
-      await dispatch(fetchAddress()).unwrap();
+      const list = await dispatch(fetchAddress()).unwrap();
+      if (list.length > 0) {
+        setSelectedAddress((prev) => prev ?? list[0].addressId);
+      }
+    } catch (error) {
+      handleError(error);
+    }
+  }, [dispatch, user?.id]);
+
+  const handleCreateAddress = async () => {
+    if (
+      form.province.trim() === "" ||
+      form.city.trim() === "" ||
+      form.postalCode.trim() === "" ||
+      form.address.trim() === ""
+    ) {
+      toast.error("لطفا همه فیلدهای آدرس را تکمیل کنید", {
+        className: "font-vazir text-[14px] mt-10",
+      });
+      return;
+    }
+
+    try {
+      const created = await dispatch(
+        addNewAddress({
+          province: form.province,
+          city: form.city,
+          postalCode: form.postalCode,
+          address: form.address,
+        }),
+      ).unwrap();
+      setSelectedAddress(created.addressId);
+      toast.success("آدرس جدید با موفقیت ذخیره شد", {
+        className: "font-vazir text-[14px] mt-10",
+      });
+      setForm({ province: "", city: "", postalCode: "", address: "" });
+      setToggleAddressOverlay(false);
     } catch (error) {
       handleError(error);
     }
   };
 
-  const handleCreateAddress = async () => {
-    if (
-      province.trim() === "" ||
-      city.trim() === "" ||
-      postalCode.trim() === "" ||
-      address.trim() === ""
-    ) {
-      toast(
-        <span className="flex flex-row items-center gap-3">
-          <MdOutlineWarning size={22} />
-          لطفا همه موارد را پر کنید
-        </span>,
-        {
-          className: "font-vazir text-[16px] mt-10 border-1",
-        }
-      );
-    } else {
-      try {
-        await dispatch(
-          addNewAddress({
-            userId: user?.id!,
-            province,
-            city,
-            postalCode,
-            address,
-          })
-        );
-        toast.success("آدرس جدید با موفقیت ذخیره شد", {
-          className: "font-vazir text-[16px] mt-10",
-        });
-        setPostalCode("");
-        setProvince("");
-        setCity("");
-        setAddress("");
-      } catch (error) {
-        handleError(error);
-      } finally {
-        setToggleAddressOverlay(false);
-      }
-    }
-  };
-
   const handlePay = async () => {
     if (!selectedAddress) {
-      toast(
-        <span className="flex flex-row items-center gap-3">
-          <MdOutlineWarning size={22} />
-          لطفا ابتدا یک آدرس انتخاب کنید
-        </span>,
-        {
-          className: "font-vazir text-[16px] mt-10 border-1",
-        }
-      );
-    } else {
-      const d = new Date();
-      const cartProducts = cartItems.map((item) => {
-        return { productId: item.id, quantity: item.quantity };
+      toast.error("لطفا ابتدا یک آدرس انتخاب کنید", {
+        className: "font-vazir text-[14px] mt-10",
       });
-      const newOrder: Order = {
-        orderId: Math.trunc(Math.random() * 1000000000),
-        userId: user?.id!,
-        status: "در حال پردازش",
-        date: new Intl.DateTimeFormat("fa-IR").format(d).replaceAll("/", "-"),
-        totalPrice: +prices!,
-        products: cartProducts,
-      };
-      try {
-        // Posting the new Order
-        await dispatch(createOrder(newOrder));
-        // Clearing the cart
-        dispatch(clearCart());
-        toast.success("تبریک! سفارش شما با موفقیت ثبت شد", {
-          className: "font-vazir text-[16px] mt-10",
-        });
-      } catch (error) {
-        handleError(error);
-      }
-      router.push(`/paymentConfirm?code=${newOrder.orderId}`);
+      return;
+    }
+
+    if (!user?.id || cartItems.length === 0) {
+      toast.error("سبد خرید شما خالی است", {
+        className: "font-vazir text-[14px] mt-10",
+      });
+      return;
+    }
+
+    const d = new Date();
+    const cartProducts = cartItems.map((item) => ({
+      productId: item.id,
+      quantity: item.quantity,
+    }));
+
+    const finalTotal = Math.max(
+      0,
+      computedPrices -
+        computedDiscounts -
+        (checkoutState.couponDiscount ?? 0),
+    );
+
+    const newOrder = {
+      orderId: String(Math.trunc(100000000 + Math.random() * 900000000)),
+      userId: String(user.id),
+      status: "در حال پردازش" as const,
+      date: new Intl.DateTimeFormat("fa-IR").format(d).replaceAll("/", "-"),
+      totalPrice: finalTotal,
+      products: cartProducts,
+      ...(checkoutState.couponCode
+        ? { couponCode: checkoutState.couponCode }
+        : {}),
+    };
+
+    setSubmitting(true);
+    try {
+      const created = await dispatch(createOrder(newOrder)).unwrap();
+      dispatch(clearCart());
+      dispatch(clearCheckout());
+      toast.success("تبریک! سفارش شما با موفقیت ثبت شد", {
+        className: "font-vazir text-[14px] mt-10",
+      });
+      router.push(`/paymentConfirm?code=${created.orderId}`);
+    } catch (error) {
+      handleError(error);
+    } finally {
+      setSubmitting(false);
     }
   };
 
   useEffect(() => {
     fetchAddresses();
-  }, []);
+  }, [fetchAddresses]);
 
   return (
-    <>
-      <div className="p-5">
-        <div className="flex flex-col items-center gap-5">
-          {toggleAddressOverlay && (
-            <AddressModal
-              city={city}
-              setCity={setCity}
-              province={province}
-              setProvince={setProvince}
-              address={address}
-              setAddress={setAddress}
-              postalCode={postalCode}
-              setPostalCode={setPostalCode}
-              hanldeAddressSave={handleCreateAddress}
-              setToggleAddressOverlay={setToggleAddressOverlay}
-            />
-          )}
-          <div className="border-1 rounded-2xl p-4  w-full max-w-[350px]">
-            <div className="flex justify-between items-center">
+    <div className="mx-auto max-w-7xl px-5 sm:px-10 py-8 pb-24" dir="rtl">
+      {toggleAddressOverlay && (
+        <AddressModal
+          form={form}
+          setForm={setForm}
+          onAddressSave={handleCreateAddress}
+          setToggleAddressOverlay={setToggleAddressOverlay}
+          title="افزودن آدرس جدید"
+        />
+      )}
+
+      {/* Checkout Header & Progress */}
+      <div className="mb-8 rounded-3xl border border-gray-200/80 bg-gradient-to-l from-gray-50 via-white to-gray-100 p-6 sm:p-8 shadow-xs">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="font-vazir text-[22px] sm:text-[26px] font-bold text-gray-900">
+              انتخاب آدرس و نهایی‌سازی سفارش
+            </h1>
+            <p className="mt-1 font-vazir text-[13px] text-gray-500">
+              آدرس تحویل را انتخاب کرده و سفارش خود را ثبت کنید
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 font-vazir text-[12px] sm:text-[13px]">
+            <Link
+              href="/cart"
+              className="inline-flex items-center gap-1 rounded-full bg-white border border-gray-200 px-3 py-1 text-gray-600 hover:text-black"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+              <span>سبد خرید</span>
+            </Link>
+            <span className="text-gray-300">—</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-black px-3 py-1 font-bold text-white">
+              <span>آدرس و پرداخت</span>
+            </span>
+            <span className="text-gray-300">—</span>
+            <span className="rounded-full bg-gray-100 px-3 py-1 text-gray-400">
+              تایید نهایی
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {cartItems.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-4 rounded-3xl border border-dashed border-gray-300 bg-gray-50/50 py-16 text-center">
+          <ShoppingBag className="h-10 w-10 text-gray-400" />
+          <p className="font-vazir text-[16px] font-bold text-gray-800">
+            سبد خرید شما خالی است
+          </p>
+          <Link
+            href="/products"
+            className="rounded-xl bg-black px-5 py-2.5 font-vazir text-[14px] font-bold text-white hover:bg-neutral-800 transition"
+          >
+            بازگشت به فروشگاه
+          </Link>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Address Selection Section */}
+          <div className="lg:col-span-8 rounded-3xl border border-gray-200/80 bg-white p-5 sm:p-6 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
+              <div className="flex items-center gap-2">
+                <MapPin className="h-5 w-5 text-gray-800" />
+                <h2 className="font-vazir text-[17px] sm:text-[18px] font-bold text-gray-900">
+                  آدرس تحویل سفارش
+                </h2>
+              </div>
+
               <button
                 type="button"
-                className={`flex flex-row items-center gap-1 bg-white text-black text-[12px] sm:text-[14px] font-bold cursor-pointer`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-black px-4 py-2 font-vazir text-[13px] font-bold text-white transition hover:bg-neutral-800 cursor-pointer"
                 onClick={() => setToggleAddressOverlay(true)}
               >
-                <MdOutlineAddLocationAlt size={16} />
-                افزودن آدرس جدید
+                <Plus className="h-4 w-4" />
+                <span>افزودن آدرس جدید</span>
               </button>
-              <h2 className="font-vazir text-[16px] sm:text-[18px] font-bold text-center">
-                انتخاب آدرس
-              </h2>
             </div>
-            <div
-              className={`flex flex-col items-center mt-5 w-full ${
-                addresses?.length !== 0 ? "overflow-y-auto" : ""
-              } max-h-[300px] sm:max-h-[350px]`}
-            >
-              {addresses?.length === 0 ? (
-                <div>
-                  <p className="font-vazir text-[14px] sm:text-[16px] text-center">
-                    آدرسی ثبت نشده است
+
+            <div className="mt-5">
+              {addressesLoading && !addresses ? (
+                <p className="py-8 text-center font-vazir text-[14px] text-gray-500">
+                  در حال بارگذاری آدرس‌ها...
+                </p>
+              ) : !addresses || addresses.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-gray-200 bg-gray-50/70 py-12 text-center">
+                  <MapPin className="h-8 w-8 text-gray-400" />
+                  <p className="font-vazir text-[14px] sm:text-[15px] text-gray-600">
+                    هنوز آدرسی ثبت نکرده‌اید
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => setToggleAddressOverlay(true)}
+                    className="rounded-xl border border-gray-300 bg-white px-4 py-2 font-vazir text-[13px] font-medium text-gray-800 hover:bg-gray-100 cursor-pointer"
+                  >
+                    ثبت اولین آدرس
+                  </button>
                 </div>
               ) : (
-                addresses?.map((item) => {
-                  return (
-                    <div
-                      key={item.addressId}
-                      className="flex flex-row justify-between items-center gap-4 p-3 cursor-pointer hover:bg-gray-200 w-full"
-                    >
-                      <div>
-                        <input
-                          type="checkbox"
-                          checked={selectedAddress === item.addressId}
-                          onChange={() => setSelectedAddress(item.addressId)}
-                          className="cursor-pointer"
-                        />
-                      </div>
-                      <p
-                        className="font-vazir text-[14px] sm:text-[16px] max-w-[220px] text-justify"
-                        dir="rtl"
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {addresses.map((item) => {
+                    const isSelected = selectedAddress === item.addressId;
+                    return (
+                      <div
+                        key={item.addressId}
+                        onClick={() => setSelectedAddress(item.addressId)}
+                        className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 cursor-pointer transition-all ${
+                          isSelected
+                            ? "border-black dark:!border-sky-400 bg-gray-50 shadow-sm ring-1 ring-black dark:!ring-sky-400"
+                            : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50"
+                        }`}
                       >
-                        {item.province} - {item.city} - {item.fullAddress}
-                      </p>
-                    </div>
-                  );
-                })
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="radio"
+                              name="selectedAddress"
+                              checked={isSelected}
+                              onChange={() => setSelectedAddress(item.addressId)}
+                              className="sr-only"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 transition ${
+                                isSelected
+                                  ? "border-black dark:!border-sky-400 bg-transparent"
+                                  : "border-gray-300 dark:!border-slate-500 bg-transparent"
+                              }`}
+                            >
+                              {isSelected && (
+                                <span className="h-2 w-2 rounded-full bg-black dark:!bg-sky-400" />
+                              )}
+                            </span>
+                            <span className="font-vazir text-[14px] font-bold text-gray-900">
+                              {item.province}، {item.city}
+                            </span>
+                          </div>
+
+                          {isSelected && (
+                            <span className="rounded-full bg-black px-2 py-0.5 font-vazir text-[11px] text-white">
+                              انتخاب‌شده
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="font-vazir text-[13px] sm:text-[14px] leading-relaxed text-gray-600">
+                          {item.fullAddress}
+                        </p>
+
+                        <div className="font-vazir text-[12px] text-gray-500 border-t border-gray-100 pt-2">
+                          کد پستی: <span className="font-medium text-gray-800">{item.postalCode}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
           </div>
-          <PriceData
-            sumOfPrices={+prices!}
-            sumOfDiscounts={+discounts!}
-            sumOfQuantities={+quantities!}
-          >
-            <div className="flex justify-center items-center">
-              {/* for the onClick we should add a function that first checks if an address is available and after that it should add the product to orders */}
+
+          {/* Summary & Pay */}
+          <div className="lg:col-span-4 lg:sticky lg:top-6">
+            <PriceData
+              sumOfPrices={computedPrices}
+              sumOfDiscounts={computedDiscounts}
+              sumOfQuantities={computedQuantities}
+              couponCode={checkoutState.couponCode}
+              couponDiscount={checkoutState.couponDiscount}
+              onCouponApplied={(code, discountAmount) =>
+                dispatch(setCoupon({ couponCode: code, couponDiscount: discountAmount }))
+              }
+              onCouponRemoved={() =>
+                dispatch(setCoupon({ couponCode: "", couponDiscount: 0 }))
+              }
+            >
               <button
-                className={`${baseButton} text-center`}
-                onClick={() => handlePay()}
+                type="button"
+                disabled={submitting}
+                onClick={handlePay}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-black px-6 py-3.5 font-vazir text-[15px] font-bold text-white shadow-sm transition hover:bg-neutral-800 disabled:opacity-50 cursor-pointer"
               >
-                پرداخت
+                <CreditCard className="h-4 w-4" />
+                <span>{submitting ? "در حال ثبت سفارش..." : "پرداخت و ثبت سفارش"}</span>
               </button>
-            </div>
-          </PriceData>
+            </PriceData>
+          </div>
         </div>
-      </div>
-    </>
+      )}
+    </div>
   );
 };
 
-export default page;
+export default CheckoutPage;

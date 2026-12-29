@@ -2,7 +2,7 @@ import { createAsyncThunk, createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { Order } from "@/types/order";
 import { RootState } from "../store";
 import { userState } from "./userSlice";
-import api from "@/lib/api/client";
+import axios from "axios";
 
 interface OrdersState {
   loading: boolean;
@@ -25,28 +25,40 @@ export const fetchOrdersByUser = createAsyncThunk<
   if (!userId) {
     return rejectWithValue("لطفا ابتدا وارد شوید");
   }
-  const orders = await api.get<Order[]>(`/orders?userId=${userId}`);
-  if (!orders) {
-    rejectWithValue("خطا در بارگذاری سفارش‌ها");
+  try {
+    const res = await axios.get<{ orders: Order[] }>("/api/orders", {
+      withCredentials: true,
+    });
+    return res.data.orders ?? [];
+  } catch {
+    return rejectWithValue("خطا در بارگذاری سفارش‌ها");
   }
-
-  return orders.data;
 });
+
+export interface CreateOrderPayload extends Order {
+  couponCode?: string;
+}
 
 export const createOrder = createAsyncThunk<
   Order,
-  Order,
+  CreateOrderPayload,
   { rejectValue: string; state: RootState }
 >("orders/create", async (newOrder, { getState, rejectWithValue }) => {
   const userId = (getState() as { user: userState }).user?.user?.id;
   if (!userId) {
     return rejectWithValue("لطفا ابتدا وارد شوید");
   }
-  const order = await api.post<Order>("/orders", newOrder);
-  if (!order) {
+  try {
+    const res = await axios.post<{ order: Order }>("/api/orders", newOrder, {
+      withCredentials: true,
+    });
+    return res.data.order;
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.data?.error) {
+      return rejectWithValue(String(error.response.data.error));
+    }
     return rejectWithValue("خطا در ایجاد سفارش");
   }
-  return order.data;
 });
 
 const orderSlice = createSlice({
@@ -81,7 +93,7 @@ const orderSlice = createSlice({
         state.loading = false;
         state.error = null;
         if (state.orders) {
-          state.orders?.push(action.payload);
+          state.orders.push(action.payload);
         } else {
           state.orders = [action.payload];
         }

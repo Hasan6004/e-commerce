@@ -1,15 +1,12 @@
-import api from "@/lib/api/client";
 import { User } from "@/types/user";
 import { createAsyncThunk, createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { RootState } from "../store";
 import axios from "axios";
 
-interface UserLoginFields extends User {}
-
 export interface userState {
   isAuthenticated: boolean;
   authchecked: boolean;
-  user: UserLoginFields | null;
+  user: User | null;
   error: string | null;
   loading: boolean;
 }
@@ -26,37 +23,39 @@ export const loginUser = createAsyncThunk<
   User,
   { email: string; password: string },
   { rejectValue: string }
->(
-  "user/login",
-  async (
-    credentials: { email: string; password: string },
-    { rejectWithValue },
-  ) => {
-    try {
-      const res = await axios.post("/api/auth/login", credentials, {
+>("user/login", async (credentials, { rejectWithValue }) => {
+  try {
+    const res = await axios.post<{ user: User }>(
+      "/api/auth/login",
+      credentials,
+      {
         withCredentials: true,
-      });
-      return res.data.user;
-    } catch (error: any) {
+      },
+    );
+    return res.data.user;
+  } catch (error: unknown) {
+    if (axios.isAxiosError(error)) {
       return rejectWithValue(
         error.response?.data?.error || "خطا در ورود به حساب",
       );
     }
-  },
-);
+    return rejectWithValue("خطا در ورود به حساب");
+  }
+});
 
 export const fetchUser = createAsyncThunk<
   User | null,
   void,
   { rejectValue: string }
 >("user/me", async (_, { rejectWithValue }) => {
-  const res = await axios.get("/api/auth/me", {
-    withCredentials: true,
-  });
-  if (!res.data.user) {
+  try {
+    const res = await axios.get<{ user: User | null }>("/api/auth/me", {
+      withCredentials: true,
+    });
+    return res.data.user;
+  } catch {
     return rejectWithValue("خطا در بارگذاری اطلاعات کاربر");
   }
-  return res.data.user;
 });
 
 export const updateUser = createAsyncThunk<
@@ -70,25 +69,34 @@ export const updateUser = createAsyncThunk<
   },
   { rejectValue: string; state: RootState }
 >("user/update", async (updatedFields, { getState, rejectWithValue }) => {
-  const state = getState();
-  const userId = (state as { user: userState }).user?.user?.id;
+  const userId = (getState() as { user: userState }).user?.user?.id;
   if (!userId) {
     return rejectWithValue("لطفا ابتدا وارد شوید");
   }
-  const updatedUser = await api.patch(`/users/${userId}`, updatedFields);
-  if (!updatedUser) {
-    rejectWithValue("خطا در به‌روزرسانی اطلاعات کاربر");
+  try {
+    const res = await axios.patch<{ user: User }>(
+      "/api/users/me",
+      updatedFields,
+      { withCredentials: true },
+    );
+    return res.data.user;
+  } catch (error: unknown) {
+    if (axios.isAxiosError(error)) {
+      return rejectWithValue(
+        error.response?.data?.error || "خطا در به‌روزرسانی اطلاعات کاربر",
+      );
+    }
+    return rejectWithValue("خطا در به‌روزرسانی اطلاعات کاربر");
   }
-  return updatedUser.data;
 });
 
 export const logout = createAsyncThunk<void, void, { rejectValue: string }>(
   "user/logout",
   async (_, { rejectWithValue }) => {
     try {
-      await axios.get("/api/auth/logout");
-    } catch (error: any) {
-      rejectWithValue("خطا در خروج از حساب");
+      await axios.get("/api/auth/logout", { withCredentials: true });
+    } catch {
+      return rejectWithValue("خطا در خروج از حساب");
     }
   },
 );
@@ -143,7 +151,7 @@ const userSlice = createSlice({
         (state, action: PayloadAction<User | null>) => {
           state.loading = false;
           state.error = null;
-          state.isAuthenticated = action.payload ? true : false;
+          state.isAuthenticated = Boolean(action.payload);
           state.authchecked = true;
           state.user = action.payload;
         },

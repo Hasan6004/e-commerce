@@ -1,17 +1,24 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { GrPrevious, GrNext } from "react-icons/gr";
+import React, { useState, useEffect, useRef } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
-const Slider = ({ children: images }) => {
+const Slider = ({ children }) => {
+  const slides = React.Children.toArray(children);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const slidesLengthRef = useRef(slides.length);
+  slidesLengthRef.current = slides.length;
 
   const handleNext = () => {
-    setCurrentIndex((curr) => (curr === images.length - 1 ? 0 : curr + 1));
+    const len = slidesLengthRef.current;
+    if (len <= 1) return;
+    setCurrentIndex((curr) => (curr >= len - 1 ? 0 : curr + 1));
   };
 
   const handlePrev = () => {
-    setCurrentIndex((curr) => (curr === 0 ? images.length - 1 : curr - 1));
+    const len = slidesLengthRef.current;
+    if (len <= 1) return;
+    setCurrentIndex((curr) => (curr === 0 ? len - 1 : curr - 1));
   };
 
   const handleJump = (i) => {
@@ -19,44 +26,61 @@ const Slider = ({ children: images }) => {
   };
 
   useEffect(() => {
-    const interval = setInterval(handleNext, 5000);
+    const interval = setInterval(() => {
+      const len = slidesLengthRef.current;
+      if (len <= 1) return;
+      setCurrentIndex((curr) => (curr >= len - 1 ? 0 : curr + 1));
+    }, 5000);
     return () => clearInterval(interval);
   }, []);
 
   return (
-    <div className="overflow-hidden relative">
+    <div className="relative overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-md">
       <div
-        className="flex transition-transform ease-out duration-500"
+        className="flex transition-transform duration-500 ease-out"
         style={{ transform: `translateX(-${currentIndex * 100}%)` }}
       >
-        {images.map((child, index) => (
-          <div key={index} className="flex-shrink-0 w-full">
+        {slides.map((child, index) => (
+          <div key={index} className="w-full flex-shrink-0">
             {child}
           </div>
         ))}
       </div>
 
-      <div className="absolute inset-0 flex justify-between items-center px-4">
+      {/* Subtle bottom gradient for indicator contrast */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/35 to-transparent" />
+
+      {/* Navigation Arrows */}
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-3 sm:px-4">
         <button
-          className="rounded-full bg-white/80 p-1 hover:bg-white"
+          type="button"
+          aria-label="اسلاید قبلی"
+          className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full bg-white/85 text-black shadow-md backdrop-blur-sm transition hover:bg-white hover:scale-105 cursor-pointer"
           onClick={handlePrev}
         >
-          <GrPrevious className="cursor-pointer w-[20px]" />
+          <ChevronLeft className="h-5 w-5" />
         </button>
         <button
-          className="rounded-full bg-white/80 p-1 hover:bg-white"
+          type="button"
+          aria-label="اسلاید بعدی"
+          className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full bg-white/85 text-black shadow-md backdrop-blur-sm transition hover:bg-white hover:scale-105 cursor-pointer"
           onClick={handleNext}
         >
-          <GrNext className="cursor-pointer w-[20px]" />
+          <ChevronRight className="h-5 w-5" />
         </button>
       </div>
 
-      <div className="absolute bottom-4 left-0 right-0 flex justify-center gap-2">
-        {images.map((_, i) => (
+      {/* Modern Pill Indicators */}
+      <div className="absolute bottom-3.5 left-0 right-0 flex items-center justify-center gap-2">
+        {slides.map((_, i) => (
           <button
+            type="button"
+            aria-label={`اسلاید ${i + 1}`}
             key={i}
-            className={`w-2 h-2 rounded-full transition-opacity cursor-pointer ${
-              i === currentIndex ? "bg-white" : "bg-white/50"
+            className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+              i === currentIndex
+                ? "w-6 bg-white shadow-sm"
+                : "w-2 bg-white/60 hover:bg-white/85"
             }`}
             onClick={() => handleJump(i)}
           />

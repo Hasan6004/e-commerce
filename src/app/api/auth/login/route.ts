@@ -6,31 +6,54 @@ import { userLogin } from "@/lib/login/queries";
 export async function POST(req: NextRequest) {
   try {
     const reqBody = await req.json();
-    const { email, password } = reqBody;
+    const rawEmail = typeof reqBody?.email === "string" ? reqBody.email : "";
+    const password = typeof reqBody?.password === "string" ? reqBody.password : "";
+    const normalizedEmail = rawEmail.trim().toLowerCase();
 
-    const { data, error } = await userLogin(email);
-
-    if (error) {
+    if (!normalizedEmail || !password) {
       return NextResponse.json(
-        { error: "کاربری با این ایمیل یافت نشد" },
+        { error: "ایمیل و رمز عبور الزامی است" },
         { status: 400 },
       );
     }
 
-    //   Check if password is correct
-    const validPassword = await bcrypt.compare(password, data!.password_hash);
+    const { data, error } = await userLogin(normalizedEmail);
+
+    if (error) {
+      const msg = (error.message ?? "").toLowerCase();
+      if (!error.code || msg.includes("fetch failed")) {
+        return NextResponse.json(
+          { error: "خطا در برقراری ارتباط با پایگاه داده" },
+          { status: 503 },
+        );
+      }
+      return NextResponse.json(
+        { error: "ایمیل یا رمز عبور اشتباه است" },
+        { status: 401 },
+      );
+    }
+
+    if (!data) {
+      return NextResponse.json(
+        { error: "ایمیل یا رمز عبور اشتباه است" },
+        { status: 401 },
+      );
+    }
+
+    // Check if password is correct
+    const validPassword = await bcrypt.compare(password, data.password_hash);
 
     if (!validPassword) {
       return NextResponse.json(
         { error: "ایمیل یا رمز عبور اشتباه است" },
-        { status: 400 },
+        { status: 401 },
       );
     }
 
-    //   Create token
+    // Create token
     const tokenData = {
-      id: data!.id,
-      role: data!.role,
+      id: data.id,
+      role: data.role,
     };
 
     const token = jwt.sign(tokenData, process.env.TOKEN_SECRET!, {
@@ -41,22 +64,27 @@ export async function POST(req: NextRequest) {
       message: "ورود با موفقیت انجام شد",
       success: true,
       user: {
-        id: data!.id,
-        firstName: data!.first_name,
-        lastName: data!.last_name,
-        email: email,
-        role: data!.role,
+        id: String(data.id),
+        firstName: data.first_name,
+        lastName: data.last_name,
+        email: data.email ?? normalizedEmail,
+        role: data.role,
+        phone: data.phone ?? "",
       },
     });
 
     response.cookies.set("token", token, {
       httpOnly: true,
       sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 60 * 60 * 24 * 7,
       path: "/",
     });
 
     return response;
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error ? error.message : "خطا در ورود به حساب";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

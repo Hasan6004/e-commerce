@@ -1,7 +1,7 @@
 interface FilterOption {
   type: "checkbox" | "select" | "range";
   options: string[] | number[];
-  defaultValue: any;
+  defaultValue: string[] | number[];
 }
 
 interface CategorySchema {

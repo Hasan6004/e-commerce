@@ -14,7 +14,7 @@ type navLinks = {
 
 export const mobileLinks: navLinks[] = [
   {
-    href: "/admin",
+    href: "/adminPanel/dashboard",
     name: "adminPanel",
     icon: MdOutlineAdminPanelSettings,
     type: "admin",
@@ -25,15 +25,8 @@ export const mobileLinks: navLinks[] = [
     name: "account",
     icon: IoPersonOutline,
     type: "general",
-    text: "خساب من",
+    text: "حساب من",
   },
-  // {
-  //   href: "/orders",
-  //   name: "orders",
-  //   icon: MdOutlineLibraryBooks,
-  //   type: "loggedIn",
-  //   text: "سفارشات",
-  // },
   {
     href: "/cart",
     name: "cart",

@@ -1,76 +1,114 @@
-// import { cookies } from "next/dist/server/request/cookies";
 import { NextRequest, NextResponse } from "next/server";
-// import { fetchFavorites } from "@/lib/favorites.ts/queries";
+import { fetchFavorites } from "@/lib/favorites.ts/queries";
 import {
   addToFavorites,
   removeFromFavorites,
 } from "@/lib/favorites.ts/mutations";
+import { getCurrentUser } from "@/lib/auth/jwt";
 
-// export async function GET() {
-//   const token = (await cookies()).get("token")?.value;
-//   if (!token) {
-//     return NextResponse.json(
-//       { error: "لطفا ابتدا وارد شوید" },
-//       { status: 401 },
-//     );
-//   }
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-//   const { favorites, error } = await fetchFavorites();
+export async function GET() {
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json(
+        { error: "لطفا ابتدا وارد شوید" },
+        { status: 401 },
+      );
+    }
 
-//   if (error) {
-//     return NextResponse.json(
-//       { error: "خطا در دریافت محصولات" },
-//       { status: 500 },
-//     );
-//   }
+    const { favorites, error } = await fetchFavorites();
 
-//   return NextResponse.json({ favorites, error: null });
-// }
+    if (error) {
+      return NextResponse.json(
+        { error: "خطا در دریافت محصولات" },
+        { status: 500 },
+      );
+    }
 
-export async function POST(req: NextRequest) {
-  const reqBody = await req.json();
-  const { productId } = reqBody;
-
-  const token = req.cookies.get("token")?.value;
-  if (!token) {
+    return NextResponse.json({ favorites, error: null });
+  } catch {
     return NextResponse.json(
-      { error: "لطفا ابتدا وارد شوید" },
-      { status: 401 },
+      { error: "خطا در دریافت محصولات" },
+      { status: 500 },
     );
   }
+}
 
-  const { favorite, error } = await addToFavorites(productId);
+export async function POST(req: NextRequest) {
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json(
+        { error: "لطفا ابتدا وارد شوید" },
+        { status: 401 },
+      );
+    }
 
-  if (error) {
+    const reqBody = await req.json();
+    const { productId } = reqBody;
+
+    if (!productId || typeof productId !== "string" || !UUID_REGEX.test(productId)) {
+      return NextResponse.json(
+        { error: "شناسه محصول نامعتبر است" },
+        { status: 400 },
+      );
+    }
+
+    const { favorite, error } = await addToFavorites(String(productId));
+
+    if (error) {
+      return NextResponse.json(
+        { error: "خطا در افزودن به علاقه‌مندی‌ها" },
+        { status: 500 },
+      );
+    }
+
+    return NextResponse.json({ favorite });
+  } catch {
     return NextResponse.json(
       { error: "خطا در افزودن به علاقه‌مندی‌ها" },
       { status: 500 },
     );
   }
-
-  return NextResponse.json({ favorite });
 }
 
 export async function DELETE(req: NextRequest) {
-  const reqBody = await req.json();
-  const { productId } = reqBody;
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json(
+        { error: "لطفا ابتدا وارد شوید" },
+        { status: 401 },
+      );
+    }
 
-  const token = req.cookies.get("token")?.value;
-  if (!token) {
-    return NextResponse.json(
-      { error: "لطفا ابتدا وارد شوید" },
-      { status: 401 },
-    );
-  }
+    const reqBody = await req.json();
+    const { productId } = reqBody;
 
-  const { favorite, error } = await removeFromFavorites(productId);
+    if (!productId || typeof productId !== "string" || !UUID_REGEX.test(productId)) {
+      return NextResponse.json(
+        { error: "شناسه محصول نامعتبر است" },
+        { status: 400 },
+      );
+    }
 
-  if (error) {
+    const { favorite, error } = await removeFromFavorites(String(productId));
+
+    if (error) {
+      return NextResponse.json(
+        { error: "خطا در حذف از علاقه‌مندی‌ها" },
+        { status: 500 },
+      );
+    }
+
+    return NextResponse.json({ favorite, productId: String(productId) });
+  } catch {
     return NextResponse.json(
       { error: "خطا در حذف از علاقه‌مندی‌ها" },
       { status: 500 },
     );
   }
-
-  return NextResponse.json({ favorite });
 }

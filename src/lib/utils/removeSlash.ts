@@ -1,6 +1,5 @@
-const removeSlash = function (date: any) {
-  date = date?.replaceAll("/", "-");
-  return date;
+const removeSlash = function (date: string | undefined | null): string {
+  return date ? date.replaceAll("/", "-") : "";
 };
 
 export default removeSlash;

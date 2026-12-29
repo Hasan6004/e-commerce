@@ -5,26 +5,26 @@ import { supabaseServer } from "../supabase/server";
 export async function getCurrentUser() {
   const token = (await cookies()).get("token")?.value;
 
-  if (!token) {
+  if (!token || !process.env.TOKEN_SECRET) {
     return null;
   }
 
   try {
-    const secret = new TextEncoder().encode(process.env.TOKEN_SECRET!);
+    const secret = new TextEncoder().encode(process.env.TOKEN_SECRET);
     const { payload } = await jwtVerify(token, secret);
 
-    let query = await supabaseServer
+    const { data, error } = await supabaseServer
       .from("users")
-      .select("*")
+      .select("id, first_name, last_name, email, role, phone")
       .eq("id", payload.id)
       .single();
 
-    if (query.error) {
+    if (error || !data) {
       return null;
     }
 
-    return query.data;
-  } catch (error) {
+    return data;
+  } catch {
     return null;
   }
 }

@@ -2,6 +2,7 @@ import { productType } from "@/types/poductType";
 
 const products: productType[] = [
   {
+    id: "1",
     slug: "xiaomi-redmi-note-13",
     isActive: true,
     brand: "Xiaomi",
@@ -24,6 +25,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "2",
     slug: "habit-power-book",
     isActive: true,
     brand: "",
@@ -45,6 +47,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "3",
     slug: "lenovo-ideapad-3",
     isActive: true,
     brand: "Lenovo",
@@ -67,6 +70,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "4",
     slug: "men-autumn-hoodie",
     isActive: true,
     brand: "",
@@ -89,6 +93,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "5",
     slug: "qcy-t13-wireless-earbuds",
     isActive: true,
     brand: "QCY",
@@ -111,6 +116,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "6",
     slug: "panasonic-nn-st34-microwave",
     isActive: true,
     brand: "Panasonic",
@@ -133,6 +139,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "7",
     slug: "men-running-shoes",
     isActive: true,
     brand: "",
@@ -155,6 +162,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "8",
     slug: "amazfit-bip-u-smartwatch",
     isActive: true,
     brand: "Amazfit",
@@ -177,6 +185,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "9",
     slug: "compound-effect-book",
     isActive: true,
     brand: "",
@@ -198,6 +207,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "10",
     slug: "bosch-bhn14n-vacuum-cleaner",
     isActive: true,
     brand: "Bosch",
@@ -220,6 +230,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "11",
     slug: "apple-ipad-10th-gen",
     isActive: true,
     brand: "Apple",
@@ -242,6 +253,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "12",
     slug: "sony-alpha-a6400-camera",
     isActive: true,
     brand: "Sony",
@@ -264,6 +276,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "13",
     slug: "hp-laserjet-pro-m15w-printer",
     isActive: true,
     brand: "HP",
@@ -286,6 +299,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "14",
     slug: "samsung-55-inch-uhd-tv",
     isActive: true,
     brand: "Samsung",
@@ -308,6 +322,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "15",
     slug: "nike-air-zoom-sports-shoes",
     isActive: true,
     brand: "Nike",
@@ -330,6 +345,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "16",
     slug: "asus-proart-27-monitor",
     isActive: true,
     brand: "Asus",
@@ -352,6 +368,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "17",
     slug: "canon-zoemini-instant-camera",
     isActive: true,
     brand: "Canon",
@@ -374,6 +391,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "18",
     slug: "samsung-9kg-washing-machine",
     isActive: true,
     brand: "Samsung",
@@ -396,6 +414,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "19",
     slug: "pars-khazar-rc181-rice-cooker",
     isActive: true,
     brand: "Pars Khazar",
@@ -418,6 +437,7 @@ const products: productType[] = [
     },
   },
   {
+    id: "20",
     slug: "men-winter-waterproof-jacket",
     isActive: true,
     brand: "",

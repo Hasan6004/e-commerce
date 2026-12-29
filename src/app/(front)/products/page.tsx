@@ -1,16 +1,28 @@
-import { handleError } from "@/lib/utils/handleError";
 import ProductsUI from "./ProductsUI";
 import { getProducts } from "@/lib/products/queries";
 
-export default async function Products() {
+type Props = {
+  searchParams: Promise<{ search?: string }>;
+};
+
+export default async function Products({ searchParams }: Props) {
+  const { search } = await searchParams;
   const response = await getProducts();
 
   if (response.error) {
-    handleError(response.error);
     return (
-      <p className="text-center font-vazir text-[16px]">${response.error}</p>
+      <p className="text-center font-vazir text-[16px] mt-10">
+        {response.error}
+      </p>
     );
   }
 
-  return <ProductsUI products={response.products!} />;
+  return (
+    <ProductsUI
+      products={response.products ?? []}
+      initialSearch={search ?? ""}
+      pageTitle="همه محصولات"
+      pageSubtitle="مشاهده، فیلتر و مقایسه تمام کالاهای موجود در فروشگاه زودبای"
+    />
+  );
 }

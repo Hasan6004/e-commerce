@@ -1,29 +1,42 @@
 import { supabaseServer } from "../supabase/server";
 import { getCurrentUser } from "../auth/jwt";
+import { Address } from "@/types/address";
+
+interface DbAddressRow {
+  id: string | number;
+  user_id: string | number;
+  province: string;
+  city: string;
+  postal_code: string;
+  address: string;
+}
 
 export async function fetchAddresses() {
   const user = await getCurrentUser();
+  if (!user) {
+    return { addresses: null, error: "لطفا ابتدا وارد شوید" };
+  }
 
-  let query = supabaseServer
+  const { data, error } = await supabaseServer
     .from("addresses")
     .select("*")
-    .eq("user_id", user?.id);
-
-  const { data, error } = await query;
-
-  const addresses = data?.map((item) => addressMapper(item));
+    .eq("user_id", user.id);
 
   if (error) {
     return { addresses: null, error: "خطا در دریافت آدرس‌ها" };
   }
 
-  return { addresses, error: null };
+  const addresses = (data as DbAddressRow[])?.map((item) =>
+    addressMapper(item),
+  );
+
+  return { addresses: addresses ?? [], error: null };
 }
 
-function addressMapper(data: any) {
+function addressMapper(data: DbAddressRow): Address {
   return {
-    addressId: data.id,
-    userId: data.user_id,
+    addressId: String(data.id),
+    userId: String(data.user_id),
     province: data.province,
     city: data.city,
     postalCode: data.postal_code,

@@ -1,6 +1,5 @@
-// middleware.ts
 import { NextRequest, NextResponse } from "next/server";
-import { jwtVerify } from "jose"; // ✅ Edge-compatible
+import { jwtVerify, JWTPayload } from "jose"; // Edge-compatible
 
 const protectedRoutes = [
   "/adminPanel",
@@ -15,20 +14,38 @@ const protectedRoutes = [
 
 const authRoutes = ["/auth/login", "/auth/signup"];
 
+interface AuthTokenPayload extends JWTPayload {
+  id?: string;
+  role?: string;
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get("token")?.value;
 
-  let user = null;
+  let user: AuthTokenPayload | null = null;
 
-  if (token) {
+  if (token && process.env.TOKEN_SECRET) {
     try {
-      const secret = new TextEncoder().encode(process.env.TOKEN_SECRET!);
+      const secret = new TextEncoder().encode(process.env.TOKEN_SECRET);
       const { payload } = await jwtVerify(token, secret);
-      user = payload; // ✅ Decoded JWT payload
-    } catch (err) {
-      console.error("JWT VERIFY ERROR:", err);
+      user = payload as AuthTokenPayload;
+    } catch {
       user = null;
+    }
+  }
+
+  /* =========================
+     ADMIN ROUTES
+  ========================== */
+  if (pathname.startsWith("/adminPanel")) {
+    if (!user) {
+      const loginUrl = new URL("/auth/login", request.url);
+      loginUrl.searchParams.set("redirect", pathname);
+      return NextResponse.redirect(loginUrl);
+    }
+    if (user.role !== "admin") {
+      return NextResponse.redirect(new URL("/home", request.url));
     }
   }
 
@@ -48,7 +65,7 @@ export async function middleware(request: NextRequest) {
   ========================== */
   if (authRoutes.includes(pathname)) {
     if (user) {
-      return NextResponse.redirect(new URL("/", request.url));
+      return NextResponse.redirect(new URL("/home", request.url));
     }
   }
 

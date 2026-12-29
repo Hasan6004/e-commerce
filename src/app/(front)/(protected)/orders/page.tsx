@@ -1,53 +1,70 @@
 "use client";
 
-import products from "@/lib/constants/products";
 import { fetchOrdersByUser } from "@/lib/redux/slices/orderSlice";
 import { AppDispatch, RootState } from "@/lib/redux/store";
 import formatPrice from "@/lib/utils/formatPrice";
+import formatPersianDate from "@/lib/utils/formatPersianDate";
 import { handleError } from "@/lib/utils/handleError";
+import { Order, OrderStatus } from "@/types/order";
+import OrderInvoiceModal from "@/components/ui/invoice/OrderInvoiceModal";
+import { TableSkeleton } from "@/components/ui/skeleton/Skeletons";
+import { FileText, Package, PackageX } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
-type orderStatus = "در حال پردازش" | "تحویل داده شده" | "لغو شده" | "حمل شده";
+const statusBadgeStyles: Record<OrderStatus, string> = {
+  "در حال پردازش": "bg-amber-50 text-amber-700 border-amber-200",
+  "حمل شده": "bg-blue-50 text-blue-700 border-blue-200",
+  "تحویل داده شده": "bg-emerald-50 text-emerald-700 border-emerald-200",
+  "لغو شده": "bg-red-50 text-red-600 border-red-200",
+};
+
+const tabs: { label: string; value: OrderStatus }[] = [
+  { label: "جاری", value: "در حال پردازش" },
+  { label: "حمل شده", value: "حمل شده" },
+  { label: "تحویل شده", value: "تحویل داده شده" },
+  { label: "لغو شده", value: "لغو شده" },
+];
 
 const Orders = () => {
   const [selectedType, setSelectedType] =
-    useState<orderStatus>("در حال پردازش");
+    useState<OrderStatus>("در حال پردازش");
+  const [selectedInvoiceOrder, setSelectedInvoiceOrder] =
+    useState<Order | null>(null);
 
-  const { orders } = useSelector((state: RootState) => state.order);
+  const { orders, loading } = useSelector((state: RootState) => state.order);
+  const { user } = useSelector((state: RootState) => state.user);
   const dispatch = useDispatch<AppDispatch>();
 
-  const fetchOrders = async () => {
+  const fetchOrders = useCallback(async () => {
+    if (!user?.id) return;
     try {
       await dispatch(fetchOrdersByUser()).unwrap();
     } catch (error) {
       handleError(error);
     }
-  };
+  }, [dispatch, user?.id]);
 
   const formattedOrders = useMemo(() => {
-    console.log(orders);
     const selectedStatusOrders = orders?.filter(
-      (item) => item.status === selectedType
+      (item) => item.status === selectedType,
     );
 
     return selectedStatusOrders?.map((item) => {
-      const productDetails = item.products.map((p) => {
-        const temp = products.find((i) => i.id === p.productId)!;
-
-        return {
-          productId: p.productId,
-          name: temp.name,
-          image: temp.imageSrc,
-          price: +temp.price,
-          quantity: p.quantity,
-        };
-      });
+      const productDetails = item.products.map((p) => ({
+        productId: p.productId,
+        name: p.name ?? "محصول",
+        image: p.image ?? "/images/zoodbuy_logo.png",
+        price: p.price ?? 0,
+        quantity: p.quantity,
+      }));
 
       return {
         orderId: item.orderId,
         userId: item.userId,
+        status: item.status,
         products: productDetails,
         date: item.date,
         totalPrice: item.totalPrice,
@@ -57,122 +74,158 @@ const Orders = () => {
 
   useEffect(() => {
     fetchOrders();
-  }, []);
+  }, [fetchOrders]);
 
   return (
-    <>
-      <div className="sm:p-6 p-5">
-        <div className="flex justify-center items-center">
-          <div className="border-1 rounded-2xl p-4 sm:min-w-[700px]">
-            <h2 className="text-center font-medium text-[15px] sm:text-[17px] font-vazir">
-              تاریخچه سفارشات
-            </h2>
-            <div className="flex flex-row items-center justify-evenly gap-8 mt-8">
-              <button
-                className={`font-vazir text-[16px] font-medium cursor-pointer ${
-                  selectedType === "لغو شده" && "border-b-3 border-black pb-1"
-                }
-                `}
-                onClick={() => setSelectedType("لغو شده")}
-              >
-                لغو شده
-              </button>
-              <button
-                className={`font-vazir text-[16px] font-medium cursor-pointer ${
-                  selectedType === "تحویل داده شده" &&
-                  "border-b-3 border-black pb-1"
-                }`}
-                onClick={() => setSelectedType("تحویل داده شده")}
-              >
-                تحویل شده
-              </button>
-              <button
-                className={`font-vazir text-[16px] font-medium cursor-pointer ${
-                  selectedType === "در حال پردازش" &&
-                  "border-b-3 border-black pb-1"
-                }`}
-                onClick={() => setSelectedType("در حال پردازش")}
-              >
-                جاری
-              </button>
-            </div>
-            <div className="h-[1px] w-full bg-gray-100" />
-            <div className="mt-5">
-              {formattedOrders?.length === 0 && (
-                <p className="font-vazir text-[14px] sm:text-[16px] text-center">
-                  سفارشی وجود ندارد
-                </p>
-              )}
-              <div className="flex flex-col gap-3 max-h-[600px] overflow-auto">
-                {formattedOrders?.map((order) => (
-                  <div
-                    key={order.orderId}
-                    className="p-4 w-[100%] border-1 border-gray-300 rounded-2xl flex flex-col gap-5 cursor-pointer"
+    <div className="mx-auto max-w-5xl px-5 sm:px-10 py-8 pb-24" dir="rtl">
+      {/* Page Header */}
+      <div className="mb-8 flex items-center gap-3 rounded-3xl border border-gray-200/80 bg-gradient-to-l from-gray-50 via-white to-gray-100 p-6 sm:p-8 shadow-xs">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-black text-white">
+          <Package className="h-5 w-5" />
+        </div>
+        <div>
+          <h1 className="font-vazir text-[22px] sm:text-[26px] font-bold text-gray-900">
+            تاریخچه سفارشات
+          </h1>
+          <p className="font-vazir text-[13px] text-gray-500">
+            پیگیری وضعیت سفارش‌های ثبت‌شده در حساب کاربری
+          </p>
+        </div>
+      </div>
+
+      {/* Segmented Status Tabs */}
+      <div className="mb-6 flex flex-wrap items-center gap-2 rounded-2xl border border-gray-200/80 bg-gray-50/70 p-2">
+        {tabs.map((tab) => {
+          const active = selectedType === tab.value;
+          return (
+            <button
+              key={tab.value}
+              type="button"
+              onClick={() => setSelectedType(tab.value)}
+              className={`flex-1 min-w-[100px] rounded-xl px-4 py-2.5 font-vazir text-[13px] sm:text-[14px] transition cursor-pointer ${
+                active
+                  ? "bg-black text-white font-bold shadow-xs"
+                  : "text-gray-600 hover:bg-white hover:text-black"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Orders List */}
+      {loading && !orders ? (
+        <TableSkeleton rows={4} />
+      ) : !formattedOrders || formattedOrders.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-4 rounded-3xl border border-dashed border-gray-300 bg-gray-50/50 py-16 text-center">
+          <PackageX className="h-11 w-11 text-gray-400" />
+          <p className="font-vazir text-[16px] font-bold text-gray-800">
+            سفارشی در این بخش وجود ندارد
+          </p>
+          <Link
+            href="/products"
+            className="rounded-xl bg-black px-5 py-2.5 font-vazir text-[14px] font-bold text-white hover:bg-neutral-800 transition"
+          >
+            مشاهده محصولات
+          </Link>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-5">
+          {formattedOrders.map((order) => (
+            <div
+              key={order.orderId}
+              className="rounded-2xl border border-gray-200/80 bg-white p-5 sm:p-6 shadow-xs transition hover:border-gray-300"
+            >
+              {/* Order Meta Header */}
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 pb-4">
+                <div className="flex flex-wrap items-center gap-4 font-vazir text-[13px] sm:text-[14px]">
+                  <span className="text-gray-500">
+                    کد پیگیری:{" "}
+                    <strong className="text-gray-900">{order.orderId}</strong>
+                  </span>
+                  <span className="text-gray-300">|</span>
+                  <span className="text-gray-500">
+                    تاریخ:{" "}
+                    <strong dir="ltr" className="inline-block text-gray-900">
+                      {formatPersianDate(order.date)}
+                    </strong>
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <span
+                    className={`rounded-full border px-3 py-1 font-vazir text-[12px] font-semibold ${
+                      statusBadgeStyles[order.status]
+                    }`}
                   >
-                    <div className="flex flex-col gap-2 sm:gap-0 sm:flex-row sm:justify-between items-center sm:mx-5 mt-3">
-                      <p className="font-vazir sm:text-[14px] text-[12px] font-bold">
-                        {order.date}
-                        <span className="text-gray-500 font-medium ml-3">
-                          تاریخ ثبت سفارش
-                        </span>
-                      </p>
-                      <p className="font-vazir sm:text-[14px] text-[12px] font-bold">
-                        <span className="text-gray-500 font-medium ml-3">
-                          کد پیگیری سفارش
-                        </span>
-                        {order.orderId}
-                      </p>
-                    </div>
-                    <div className="flex justify-center items-center">
-                      <p className="font-vazir sm:text-[14px] text-[12px] font-bold">
-                        <span className="text-gray-500 font-medium ml-2">
-                          مبلغ کل سفارش
-                        </span>
-                        {formatPrice(order.totalPrice)}
-                        <span className="mr-1">تومان</span>
-                      </p>
-                    </div>
-                    {order.products.map((product) => (
-                      <div
-                        key={product.productId}
-                        className="flex flex-col justify-center sm:flex-row sm:justify-between items-center sm:mx-5"
-                      >
-                        <div>
-                          <Image
-                            src={product.image}
-                            alt={product.name}
-                            width={100}
-                            height={100}
-                          />
-                        </div>
-                        <div className="flex flex-col items-end gap-2 mt-5 sm:mt-0">
-                          <p className="font-vazir text-[14px] sm:text-[16px] font-bold">
-                            {product.name}
-                          </p>
-                          <p className="font-vazir sm:text-[16px] text-[14px] font-bold">
-                            <span className="text-gray-500 font-medium ml-2">
-                              تعداد
-                            </span>
-                            {product.quantity}
-                          </p>
-                          <p className="font-vazir font-bold sm:text-[16px] text-[14px]">
-                            <span className="text-gray-500 font-medium ml-2">
-                              قیمت واحد
-                            </span>
-                            {formatPrice(product.price)}
-                            <span className="mr-1">تومان</span>
-                          </p>
-                        </div>
+                    {order.status}
+                  </span>
+                  <span className="font-vazir text-[15px] font-bold text-black">
+                    {formatPrice(order.totalPrice)}{" "}
+                    <span className="text-[12px] font-normal text-gray-500">
+                      تومان
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedInvoiceOrder(order)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-1.5 font-vazir text-[12px] font-semibold text-gray-700 hover:bg-gray-100 transition cursor-pointer"
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    <span>فاکتور</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Order Items */}
+              <div className="mt-4 divide-y divide-gray-100">
+                {order.products.map((product) => (
+                  <div
+                    key={product.productId}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-gray-100 bg-gray-50">
+                        <Image
+                          src={product.image}
+                          alt={product.name}
+                          width={80}
+                          height={80}
+                          className="h-full w-full object-cover"
+                        />
                       </div>
-                    ))}
+                      <div className="space-y-1">
+                        <p className="font-vazir text-[14px] sm:text-[15px] font-bold text-gray-900">
+                          {product.name}
+                        </p>
+                        <p className="font-vazir text-[13px] text-gray-500">
+                          تعداد: {formatPrice(product.quantity)} عدد
+                        </p>
+                      </div>
+                    </div>
+
+                    {product.price > 0 && (
+                      <p className="font-vazir text-[14px] font-bold text-gray-800">
+                        {formatPrice(product.price)}{" "}
+                        <span className="text-[12px] font-normal text-gray-500">
+                          تومان
+                        </span>
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
             </div>
-          </div>
+          ))}
         </div>
-      </div>
-    </>
+      )}
+
+      <OrderInvoiceModal
+        order={selectedInvoiceOrder}
+        onClose={() => setSelectedInvoiceOrder(null)}
+      />
+    </div>
   );
 };
 

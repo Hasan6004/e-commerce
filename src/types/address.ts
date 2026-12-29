@@ -1,6 +1,6 @@
 export interface Address {
-  addressId: number;
-  userId: number;
+  addressId: string;
+  userId: string;
   province: string;
   city: string;
   postalCode: string;

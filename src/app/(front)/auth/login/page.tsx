@@ -1,9 +1,12 @@
+import { Suspense } from "react";
 import LoginForm from "./LoginForm";
 
 const Login = () => {
   return (
     <main>
-      <LoginForm />
+      <Suspense fallback={<p className="text-center font-vazir">در حال بارگذاری...</p>}>
+        <LoginForm />
+      </Suspense>
     </main>
   );
 };
