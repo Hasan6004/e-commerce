@@ -48,7 +48,7 @@
 
 | Layer | Technologies |
 |---|---|
-| **Framework** | Next.js `15.4.1` (App Router), React `19.1.0`, TypeScript `5` |
+| **Framework** | Next.js `15.4.11` (App Router), React `19.1.10`, TypeScript `5` |
 | **Styling & UI** | Tailwind CSS `v4`, Framer Motion, Lucide React, React Icons, React Hot Toast |
 | **State Management** | Redux Toolkit `2.9.0`, React Redux `9.2.0` |
 | **Database & Backend** | Supabase (`@supabase/supabase-js`), Next.js Route Handlers |
@@ -167,7 +167,7 @@ npm run lint     # Run ESLint
 
 ### تکنولوژی‌های استفاده‌شده
 
-- **فریم‌ورک:** Next.js `15.4.1`، React `19.1.0`، TypeScript `5`
+- **فریم‌ورک:** Next.js `15.4.11`، React `19.1.10`، TypeScript `5`
 - **استایل و رابط کاربری:** Tailwind CSS `v4`، Framer Motion، Lucide React، React Icons، React Hot Toast
 - **مدیریت وضعیت:** Redux Toolkit `2.9.0`، React Redux `9.2.0`
 - **پایگاه داده و بک‌اند:** Supabase (`@supabase/supabase-js`)، Next.js Route Handlers
