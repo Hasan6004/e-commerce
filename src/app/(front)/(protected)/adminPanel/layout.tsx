@@ -59,47 +59,57 @@ const AdminLayout = ({ children }: { children: React.ReactNode }) => {
   ];
 
   return (
-    <div className="mx-auto max-w-7xl flex flex-row justify-between px-4 sm:px-8 py-6 gap-6 w-full">
-      <main className="flex-1 min-w-0 mb-16 md:mb-5">{children}</main>
-
-      {/* Desktop Sidebar */}
+    <div
+      className="mx-auto max-w-7xl flex flex-row justify-between px-4 sm:px-8 py-6 gap-6 w-full"
+      dir="rtl"
+    >
+      {/* Desktop Sidebar (Right in RTL) */}
       <aside
         onMouseEnter={() => setShowNames(true)}
         onMouseLeave={() => setShowNames(false)}
-        className="hidden md:flex flex-col items-end shrink-0"
+        className="hidden md:flex flex-col items-start shrink-0"
       >
-        <nav className="sticky top-24 flex flex-col gap-2 rounded-3xl border border-gray-200/80 bg-white p-2.5 shadow-xs">
+        <nav
+          aria-label="منوی پنل ادمین"
+          className="sticky top-24 flex flex-col gap-2 rounded-3xl border border-gray-200/80 bg-white p-2.5 shadow-xs"
+        >
           {navItems.map((item) => {
             const isActive = activeOption === item.label;
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                title={item.label}
+                aria-label={item.label}
                 onClick={() => setActiveOption(item.label)}
               >
                 <div
-                  className={`flex flex-row items-center justify-end gap-3 px-3 py-2.5 rounded-2xl transition-all ${
+                  className={`flex flex-row items-center justify-start px-3 py-2.5 rounded-2xl transition-all ${
+                    showNames ? "xl:gap-3" : "gap-0"
+                  } ${
                     isActive
                       ? "bg-black text-white shadow-xs"
                       : "text-gray-700 hover:bg-gray-100"
                   }`}
                 >
+                  <div>{item.icon}</div>
                   <p
                     className={`font-vazir text-[14px] font-medium whitespace-nowrap transition-all duration-300 overflow-hidden hidden xl:block ${
                       showNames
-                        ? "xl:opacity-100 xl:max-w-[150px] xl:ml-1"
-                        : "xl:opacity-0 xl:max-w-0 xl:ml-0"
+                        ? "xl:opacity-100 xl:max-w-[150px] xl:mr-1"
+                        : "xl:opacity-0 xl:max-w-0 xl:mr-0"
                     }`}
                   >
                     {item.label}
                   </p>
-                  <div>{item.icon}</div>
                 </div>
               </Link>
             );
           })}
         </nav>
       </aside>
+
+      <main className="flex-1 min-w-0 mb-16 md:mb-5">{children}</main>
 
       {/* Mobile Bottom Nav */}
       <div
