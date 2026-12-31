@@ -37,6 +37,7 @@ const AddressCard = ({ addressItem, onEdit, onDelete }: AddressCardProps) => {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            aria-label="ویرایش آدرس"
             title="ویرایش آدرس"
             onClick={() =>
               onEdit(
@@ -53,6 +54,7 @@ const AddressCard = ({ addressItem, onEdit, onDelete }: AddressCardProps) => {
           </button>
           <button
             type="button"
+            aria-label="حذف آدرس"
             title="حذف آدرس"
             onClick={() => onDelete(addressItem.addressId)}
             className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-600 transition hover:bg-red-600 hover:text-white cursor-pointer"

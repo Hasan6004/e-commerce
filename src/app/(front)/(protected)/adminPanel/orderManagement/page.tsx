@@ -12,6 +12,7 @@ import persian_fa from "react-date-object/locales/persian_fa";
 import Icon from "react-multi-date-picker/components/icon";
 import removeSlash from "@/lib/utils/removeSlash";
 import OrderInvoiceModal from "@/components/ui/invoice/OrderInvoiceModal";
+import CustomSelect from "@/components/ui/select/CustomSelect";
 import { TableSkeleton } from "@/components/ui/skeleton/Skeletons";
 import { ClipboardList, FileText, Search, X } from "lucide-react";
 import axios from "axios";
@@ -48,6 +49,7 @@ const OrderManagementPage = () => {
   const [searchInput, setSearchInput] = useState<string>("");
   const [selectedDate, setSelectedDate] = useState<DateObject | null>(null);
   const [loadingOrders, setLoadingOrders] = useState<boolean>(true);
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
 
   const fetchOrders = useCallback(async () => {
@@ -88,6 +90,10 @@ const OrderManagementPage = () => {
   }, [page, limit, selectedFilter, searchInput, selectedDate]);
 
   const handleStatusChange = async (orderId: string, status: OrderStatus) => {
+    const prevOrder = orders.find((o) => o.orderId === orderId);
+    if (!prevOrder || prevOrder.status === status || updatingOrderId === orderId) return;
+
+    setUpdatingOrderId(orderId);
     try {
       await axios.patch(
         "/api/orders",
@@ -97,11 +103,22 @@ const OrderManagementPage = () => {
       setOrders((prev) =>
         prev.map((o) => (o.orderId === orderId ? { ...o, status } : o)),
       );
+      setStatusCounts((prev) => {
+        let processing = prev.processing;
+        let shipped = prev.shipped;
+        if (prevOrder.status === "در حال پردازش") processing = Math.max(0, processing - 1);
+        if (prevOrder.status === "حمل شده") shipped = Math.max(0, shipped - 1);
+        if (status === "در حال پردازش") processing += 1;
+        if (status === "حمل شده") shipped += 1;
+        return { ...prev, processing, shipped };
+      });
       toast.success("وضعیت سفارش بروزرسانی شد", {
         className: "font-vazir text-[14px] mt-10",
       });
     } catch (error) {
       handleError(error);
+    } finally {
+      setUpdatingOrderId(null);
     }
   };
 
@@ -230,7 +247,7 @@ const OrderManagementPage = () => {
             هیچ سفارشی وجود ندارد
           </p>
         ) : (
-          <div className="overflow-x-auto w-full rounded-2xl border border-gray-100">
+          <div className="overflow-x-auto lg:overflow-visible w-full rounded-2xl border border-gray-100">
             <table className="w-full">
               <thead className="bg-gray-50 font-vazir text-[13px] sm:text-[14px] text-gray-600 text-center border-b border-gray-200">
                 <tr>
@@ -266,22 +283,29 @@ const OrderManagementPage = () => {
                       </span>
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
-                      <select
-                        value={order.status}
-                        onChange={(e) =>
-                          handleStatusChange(
-                            order.orderId,
-                            e.target.value as OrderStatus,
-                          )
-                        }
-                        className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-1.5 text-[13px] font-vazir text-gray-900 focus:border-black focus:bg-white focus:outline-none cursor-pointer"
-                      >
-                        {statusOptions.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="inline-block min-w-[165px]">
+                        <CustomSelect
+                          value={order.status}
+                          onChange={(val) =>
+                            handleStatusChange(
+                              order.orderId,
+                              val as OrderStatus,
+                            )
+                          }
+                          options={statusOptions.map((st) => ({
+                            value: st,
+                            label:
+                              updatingOrderId === order.orderId && st === order.status
+                                ? `${st}...`
+                                : st,
+                          }))}
+                          className={`min-w-[165px] ${
+                            updatingOrderId === order.orderId
+                              ? "opacity-60 pointer-events-none"
+                              : ""
+                          }`}
+                        />
+                      </div>
                     </td>
                     <td className="px-4 py-3.5 font-semibold whitespace-nowrap">
                       {formatPrice(order.totalPrice)} تومان

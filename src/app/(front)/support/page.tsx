@@ -1,5 +1,12 @@
+import type { Metadata } from "next";
 import { ArrowLeft, Headphones, Mail, MessageSquare } from "lucide-react";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "پشتیبانی آنلاین",
+  description: "راه‌های ارتباط با تیم پشتیبانی فروشگاه اینترنتی زودبای و ساعات پاسخگویی.",
+  alternates: { canonical: "/support" },
+};
 
 export default function SupportPage() {
   return (

@@ -2,7 +2,7 @@
 
 import { AppDispatch, RootState } from "@/lib/redux/store";
 import Image from "next/image";
-import { Fragment } from "react";
+import { Fragment, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
   clearCart,
@@ -11,6 +11,7 @@ import {
   removeFromCart,
 } from "@/lib/redux/slices/cartSlice";
 import formatPrice from "@/lib/utils/formatPrice";
+import { calculateCouponDiscount } from "@/lib/constants/coupons";
 import Link from "next/link";
 import PriceData from "@/components/ui/priceData/PriceData";
 import { setCoupon, setNumbers } from "@/lib/redux/slices/checkoutSlice";
@@ -42,6 +43,31 @@ const Cart = () => {
   const sumOfDiscounts = cartItems.reduce((acc, item) => {
     return acc + (+item.price * item.quantity * item.discountPercent) / 100;
   }, 0);
+
+  const subtotalAfterProductDiscounts = Math.max(0, sumOfPrices - sumOfDiscounts);
+
+  useEffect(() => {
+    if (!checkoutState.couponCode) return;
+    const res = calculateCouponDiscount(
+      checkoutState.couponCode,
+      subtotalAfterProductDiscounts,
+    );
+    if (!res.valid) {
+      dispatch(setCoupon({ couponCode: "", couponDiscount: 0 }));
+    } else if (res.discountAmount !== checkoutState.couponDiscount) {
+      dispatch(
+        setCoupon({
+          couponCode: res.code,
+          couponDiscount: res.discountAmount,
+        }),
+      );
+    }
+  }, [
+    checkoutState.couponCode,
+    checkoutState.couponDiscount,
+    subtotalAfterProductDiscounts,
+    dispatch,
+  ]);
 
   const handleCheckoutClick = () => {
     dispatch(
@@ -155,6 +181,12 @@ const Cart = () => {
                           {item.name}
                         </h3>
 
+                        {item.selectedSize && (
+                          <span className="w-fit rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-0.5 font-vazir text-[12px] font-medium text-gray-700">
+                            سایز: {item.selectedSize}
+                          </span>
+                        )}
+
                         <div className="flex flex-wrap items-center gap-2 font-vazir text-[13px]">
                           <span className="text-gray-600">
                             قیمت واحد: {formatPrice(unitFinalPrice)} تومان
@@ -180,7 +212,14 @@ const Cart = () => {
                         <button
                           type="button"
                           aria-label="افزایش تعداد"
-                          onClick={() => dispatch(incrementQuantity(item.id))}
+                          onClick={() =>
+                            dispatch(
+                              incrementQuantity({
+                                id: item.id,
+                                selectedSize: item.selectedSize,
+                              }),
+                            )
+                          }
                           className="flex h-7 w-7 items-center justify-center rounded-lg bg-white border border-gray-200 text-gray-800 transition hover:bg-black hover:text-white cursor-pointer"
                         >
                           <Plus className="h-3.5 w-3.5" />
@@ -194,7 +233,14 @@ const Cart = () => {
                           <button
                             type="button"
                             aria-label="کاهش تعداد"
-                            onClick={() => dispatch(decrementQuantity(item.id))}
+                            onClick={() =>
+                              dispatch(
+                                decrementQuantity({
+                                  id: item.id,
+                                  selectedSize: item.selectedSize,
+                                }),
+                              )
+                            }
                             className="flex h-7 w-7 items-center justify-center rounded-lg bg-white border border-gray-200 text-gray-800 transition hover:bg-black hover:text-white cursor-pointer"
                           >
                             <Minus className="h-3.5 w-3.5" />
@@ -203,7 +249,14 @@ const Cart = () => {
                           <button
                             type="button"
                             aria-label="حذف از سبد"
-                            onClick={() => dispatch(removeFromCart(item.id))}
+                            onClick={() =>
+                              dispatch(
+                                removeFromCart({
+                                  id: item.id,
+                                  selectedSize: item.selectedSize,
+                                }),
+                              )
+                            }
                             className="flex h-7 w-7 items-center justify-center rounded-lg bg-white border border-red-200 text-red-600 transition hover:bg-red-600 hover:text-white cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -225,7 +278,7 @@ const Cart = () => {
           </div>
 
           {/* Summary Sidebar */}
-          <div className="lg:col-span-4 lg:sticky lg:top-6">
+          <div className="lg:col-span-4 lg:sticky lg:top-24">
             <PriceData
               sumOfDiscounts={sumOfDiscounts}
               sumOfPrices={sumOfPrices}
@@ -239,14 +292,13 @@ const Cart = () => {
                 dispatch(setCoupon({ couponCode: "", couponDiscount: 0 }))
               }
             >
-              <Link href="/checkout" onClick={handleCheckoutClick}>
-                <button
-                  type="button"
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-black px-6 py-3.5 font-vazir text-[15px] font-bold text-white shadow-sm transition hover:bg-neutral-800 cursor-pointer"
-                >
-                  <span>تایید و ادامه پرداخت</span>
-                  <ArrowLeft className="h-4 w-4" />
-                </button>
+              <Link
+                href="/checkout"
+                onClick={handleCheckoutClick}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-black px-6 py-3.5 font-vazir text-[15px] font-bold text-white shadow-sm transition hover:bg-neutral-800 cursor-pointer"
+              >
+                <span>تایید و ادامه پرداخت</span>
+                <ArrowLeft className="h-4 w-4" />
               </Link>
             </PriceData>
           </div>

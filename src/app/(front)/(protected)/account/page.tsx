@@ -81,7 +81,9 @@ const Account = () => {
           return (
             <Fragment key={item.name}>
               {isLogout ? (
-                <div onClick={handleLogout}>{rowContent}</div>
+                <button type="button" onClick={handleLogout} className="w-full text-right">
+                  {rowContent}
+                </button>
               ) : (
                 <Link href={item.href!}>{rowContent}</Link>
               )}

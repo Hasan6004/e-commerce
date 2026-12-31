@@ -6,6 +6,25 @@ import {
 import { fetchAddresses } from "@/lib/addresses/queries";
 import { getCurrentUser } from "@/lib/auth/jwt";
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+
+function normalizeDigits(val: unknown): string {
+  return String(val ?? "")
+    .trim()
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776))
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632))
+    .replace(/[\s-]/g, "");
+}
+
+const addressSchema = z.object({
+  province: z.string().trim().min(2, "نام استان را وارد کنید").max(60),
+  city: z.string().trim().min(2, "نام شهر را وارد کنید").max(60),
+  postalCode: z
+    .string()
+    .transform((v) => normalizeDigits(v))
+    .refine((v) => /^\d{10}$/.test(v), "کد پستی باید دقیقاً ۱۰ رقم باشد"),
+  address: z.string().trim().min(5, "نشانی کامل را وارد کنید").max(500),
+});
 
 export async function GET() {
   try {
@@ -42,14 +61,15 @@ export async function POST(req: NextRequest) {
     }
 
     const reqBody = await req.json();
-    const { province, city, postalCode, address } = reqBody;
-
-    if (!province || !city || !postalCode || !address) {
+    const parsed = addressSchema.safeParse(reqBody);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "لطفا تمام فیلدهای آدرس را تکمیل کنید" },
+        { error: parsed.error.issues[0]?.message || "لطفا تمام فیلدهای آدرس را تکمیل کنید" },
         { status: 400 },
       );
     }
+
+    const { province, city, postalCode, address } = parsed.data;
 
     const { addedAddress, error } = await addNewAddress({
       province,
@@ -85,24 +105,26 @@ export async function PUT(req: NextRequest) {
     }
 
     const reqBody = await req.json();
-    const { addressId, province, city, postalCode, address } = reqBody;
+    const { addressId } = reqBody;
 
     const UUID_REGEX =
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (
-      !addressId ||
-      typeof addressId !== "string" ||
-      !UUID_REGEX.test(addressId) ||
-      !province ||
-      !city ||
-      !postalCode ||
-      !address
-    ) {
+    if (!addressId || typeof addressId !== "string" || !UUID_REGEX.test(addressId)) {
       return NextResponse.json(
-        { error: "لطفا تمام فیلدهای آدرس را به‌درستی تکمیل کنید" },
+        { error: "شناسه آدرس نامعتبر است" },
         { status: 400 },
       );
     }
+
+    const parsed = addressSchema.safeParse(reqBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "لطفا تمام فیلدهای آدرس را به‌درستی تکمیل کنید" },
+        { status: 400 },
+      );
+    }
+
+    const { province, city, postalCode, address } = parsed.data;
 
     const { updatedAddress, error } = await editAddress({
       addressId,

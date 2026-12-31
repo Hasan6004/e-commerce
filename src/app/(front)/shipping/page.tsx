@@ -1,4 +1,11 @@
+import type { Metadata } from "next";
 import { Clock, PackageCheck, Truck } from "lucide-react";
+
+export const metadata: Metadata = {
+  title: "شرایط ارسال",
+  description: "شرایط ارسال سفارش‌ها، زمان تحویل و ارسال رایگان بالای ۷۰۰ هزار تومان در زودبای.",
+  alternates: { canonical: "/shipping" },
+};
 
 export default function ShippingPage() {
   return (

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { categories } from "@/lib/constants/categories";
 import { getProducts } from "@/lib/products/queries";
 import ProductsUI from "../../products/ProductsUI";
@@ -5,6 +6,21 @@ import ProductsUI from "../../products/ProductsUI";
 type Props = {
   params: Promise<{ category: string }>;
 };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { category } = await params;
+  const matched = categories.find((item) => item.enCategory === category);
+  if (!matched) {
+    return { title: "دسته‌بندی یافت نشد" };
+  }
+  return {
+    title: `خرید ${matched.category}`,
+    description: `مشاهده و مقایسه جدیدترین محصولات دسته ${matched.category} در فروشگاه اینترنتی زودبای.`,
+    alternates: {
+      canonical: `/category/${encodeURIComponent(category)}`,
+    },
+  };
+}
 
 const CategoryPage = async ({ params }: Props) => {
   const { category } = await params;

@@ -111,6 +111,8 @@ const ProductsTable = ({
                     <div className="flex flex-row justify-center items-center gap-2">
                       <button
                         type="button"
+                        aria-label={`ویرایش ${product.name}`}
+                        title="ویرایش محصول"
                         onClick={() => onEdit(product)}
                         className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 hover:text-black cursor-pointer transition"
                       >
@@ -118,6 +120,8 @@ const ProductsTable = ({
                       </button>
                       <button
                         type="button"
+                        aria-label={`حذف ${product.name}`}
+                        title="حذف محصول"
                         onClick={() => onDelete(product.id)}
                         className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-600 hover:text-white cursor-pointer transition"
                       >

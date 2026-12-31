@@ -1,5 +1,15 @@
+import type { Metadata } from "next";
 import { getProducts } from "@/lib/products/queries";
 import ProductsUI from "../ProductsUI";
+
+export const metadata: Metadata = {
+  title: "تخفیف‌های ویژه و شگفت‌انگیز",
+  description:
+    "بهترین محصولات فروشگاه زودبای با تخفیف ویژه، قیمت مناسب و ارسال سریع.",
+  alternates: {
+    canonical: "/products/off",
+  },
+};
 
 export const dynamic = "force-dynamic";
 

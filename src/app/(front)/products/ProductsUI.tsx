@@ -9,13 +9,12 @@ import Link from "next/link";
 import sortDiscount from "@/lib/utils/sortDiscount";
 import sortDes from "@/lib/utils/sortDes";
 import sortAsc from "@/lib/utils/sortAsc";
+import Pagination from "@/components/ui/pagination/Pagination";
 import { ArrowUpDown, PackageSearch, SlidersHorizontal, Star, X } from "lucide-react";
 
-type discountVisibilityType = {
-  [productId: string]: boolean;
-};
-
 type orderTypes = "most expensive" | "cheapest" | "most discount" | null;
+
+const PAGE_SIZE = 12;
 
 interface ProductsUIProps {
   products: productType[];
@@ -47,21 +46,25 @@ export default function Products({
     useState<productType[]>(baseProducts);
   const [toggleFilters, setToggleFilters] = useState<boolean>(false);
   const [selectedOrder, setSelectedOrder] = useState<orderTypes>(null);
-
-  const [discountVisibility, setDiscountVisibility] =
-    useState<discountVisibilityType>({});
+  const [page, setPage] = useState<number>(1);
 
   useEffect(() => {
     setFilteredProducts(baseProducts);
+    setPage(1);
   }, [baseProducts]);
 
-  const handleImageLoad = (productId: string) => {
-    setDiscountVisibility((prev) => ({ ...prev, [productId]: true }));
-  };
+  useEffect(() => {
+    setPage(1);
+  }, [filteredProducts, selectedOrder]);
 
-  const handleImageError = (productId: string) => {
-    setDiscountVisibility((prev) => ({ ...prev, [productId]: false }));
-  };
+  useEffect(() => {
+    if (!toggleFilters) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setToggleFilters(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toggleFilters]);
 
   const handleProductsOrder = (source: orderTypes): void => {
     setSelectedOrder((prev) => (prev === source ? null : source));
@@ -80,6 +83,12 @@ export default function Products({
     }
     return list;
   }, [filteredProducts, selectedOrder]);
+
+  const totalPages = Math.max(1, Math.ceil(displayedProducts.length / PAGE_SIZE));
+  const paginatedProducts = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return displayedProducts.slice(start, start + PAGE_SIZE);
+  }, [displayedProducts, page]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -125,13 +134,19 @@ export default function Products({
             className="fixed inset-0 bg-black/40 backdrop-blur-xs"
             onClick={() => setToggleFilters(false)}
           />
-          <div className="relative z-10 ml-auto h-full w-full max-w-[340px] overflow-y-auto bg-gray-50 p-5 shadow-2xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="فیلتر محصولات"
+            className="relative z-10 ml-auto h-full w-full max-w-[340px] overflow-y-auto bg-gray-50 p-5 shadow-2xl"
+          >
             <div className="mb-4 flex items-center justify-between">
               <span className="font-vazir text-[16px] font-bold text-gray-900">
                 فیلتر محصولات
               </span>
               <button
                 type="button"
+                aria-label="بستن فیلترها"
                 className="flex h-8 w-8 items-center justify-center rounded-full bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 cursor-pointer"
                 onClick={() => setToggleFilters(false)}
               >
@@ -150,7 +165,7 @@ export default function Products({
       {/* Main Layout: Sidebar (Right in RTL) + Products Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pb-16">
         {/* Desktop Sidebar */}
-        <aside className="hidden lg:block lg:col-span-3 sticky top-6">
+        <aside className="hidden lg:block lg:col-span-3 sticky top-24">
           <Filters
             updateProducts={setFilteredProducts}
             enCategory={enCategory}
@@ -229,42 +244,40 @@ export default function Products({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-              {displayedProducts.map((product) => {
-                const productKey = product.id ?? product.slug;
-                const finalPrice =
-                  +product.price -
-                  (+product.price * product.discountPercent) / 100;
+            <>
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+                {paginatedProducts.map((product) => {
+                  const productKey = product.id ?? product.slug;
+                  const finalPrice =
+                    +product.price -
+                    (+product.price * product.discountPercent) / 100;
 
-                return (
-                  <Link
-                    key={productKey}
-                    href={`/products/${product.slug}`}
-                    className="group flex flex-col justify-between rounded-2xl border border-gray-200/80 bg-white p-3.5 shadow-xs transition-all duration-300 hover:-translate-y-1 hover:border-gray-300 hover:shadow-md"
-                  >
-                    <div>
-                      <div className="relative overflow-hidden rounded-xl bg-gray-50">
-                        {product.discountPercent > 0 &&
-                          discountVisibility[productKey] !== false && (
+                  return (
+                    <Link
+                      key={productKey}
+                      href={`/products/${product.slug}`}
+                      className="group flex flex-col justify-between rounded-2xl border border-gray-200/80 bg-white p-3.5 shadow-xs transition-all duration-300 hover:-translate-y-1 hover:border-gray-300 hover:shadow-md"
+                    >
+                      <div>
+                        <div className="relative overflow-hidden rounded-xl bg-gray-50">
+                          {product.discountPercent > 0 && (
                             <div className="absolute top-2.5 right-2.5 z-10 rounded-full bg-black px-2.5 py-1 font-vazir text-[11px] font-bold text-white shadow-xs">
                               {formatPrice(product.discountPercent)}%
                             </div>
                           )}
-                        {product.inStock === 0 && (
-                          <div className="absolute top-2.5 left-2.5 z-10 rounded-full bg-red-50 border border-red-200 px-2.5 py-1 font-vazir text-[11px] font-bold text-red-600">
-                            ناموجود
-                          </div>
-                        )}
-                        <Image
-                          width={400}
-                          height={400}
-                          alt={product.name}
-                          src={product.imageSrc}
-                          onLoad={() => handleImageLoad(productKey)}
-                          onError={() => handleImageError(productKey)}
-                          className="aspect-square w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        />
-                      </div>
+                          {product.inStock === 0 && (
+                            <div className="absolute top-2.5 left-2.5 z-10 rounded-full bg-red-50 border border-red-200 px-2.5 py-1 font-vazir text-[11px] font-bold text-red-600">
+                              ناموجود
+                            </div>
+                          )}
+                          <Image
+                            width={400}
+                            height={400}
+                            alt={product.name}
+                            src={product.imageSrc}
+                            className="aspect-square w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          />
+                        </div>
 
                       <div className="mt-3.5 flex items-center justify-between gap-2">
                         <span className="font-vazir text-[11px] text-gray-500">
@@ -316,7 +329,13 @@ export default function Products({
                   </Link>
                 );
               })}
-            </div>
+              </div>
+              {totalPages > 1 && (
+                <div className="pt-2">
+                  <Pagination page={page} setPage={setPage} totalPages={totalPages} />
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>

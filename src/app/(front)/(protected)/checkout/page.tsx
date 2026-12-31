@@ -8,6 +8,7 @@ import { createOrder } from "@/lib/redux/slices/orderSlice";
 import { AppDispatch, RootState } from "@/lib/redux/store";
 import { handleError } from "@/lib/utils/handleError";
 import { clearCheckout, setCoupon } from "@/lib/redux/slices/checkoutSlice";
+import { calculateCouponDiscount } from "@/lib/constants/coupons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -43,52 +44,85 @@ const CheckoutPage = () => {
 
   const checkoutState = useSelector((state: RootState) => state.checkout);
 
-  const computedQuantities =
-    checkoutState.quantities ||
-    cartItems.reduce((acc, item) => acc + item.quantity, 0);
-  const computedPrices =
-    checkoutState.prices ||
-    cartItems.reduce((acc, item) => acc + +item.price * item.quantity, 0);
-  const computedDiscounts =
-    checkoutState.discounts ||
-    cartItems.reduce(
-      (acc, item) =>
-        acc + (+item.price * item.quantity * item.discountPercent) / 100,
-      0,
+  const computedQuantities = cartItems.reduce(
+    (acc, item) => acc + item.quantity,
+    0,
+  );
+  const computedPrices = cartItems.reduce(
+    (acc, item) => acc + +item.price * item.quantity,
+    0,
+  );
+  const computedDiscounts = cartItems.reduce(
+    (acc, item) =>
+      acc + (+item.price * item.quantity * item.discountPercent) / 100,
+    0,
+  );
+
+  const subtotalAfterDiscounts = Math.max(0, computedPrices - computedDiscounts);
+
+  useEffect(() => {
+    if (!checkoutState.couponCode) return;
+    const res = calculateCouponDiscount(
+      checkoutState.couponCode,
+      subtotalAfterDiscounts,
     );
+    if (!res.valid) {
+      dispatch(setCoupon({ couponCode: "", couponDiscount: 0 }));
+    } else if (res.discountAmount !== checkoutState.couponDiscount) {
+      dispatch(
+        setCoupon({
+          couponCode: res.code,
+          couponDiscount: res.discountAmount,
+        }),
+      );
+    }
+  }, [
+    checkoutState.couponCode,
+    checkoutState.couponDiscount,
+    subtotalAfterDiscounts,
+    dispatch,
+  ]);
 
   const fetchAddresses = useCallback(async () => {
     if (!user?.id) return;
     try {
-      const list = await dispatch(fetchAddress()).unwrap();
-      if (list.length > 0) {
-        setSelectedAddress((prev) => prev ?? list[0].addressId);
-      }
+      await dispatch(fetchAddress()).unwrap();
     } catch (error) {
       handleError(error);
     }
   }, [dispatch, user?.id]);
 
   const handleCreateAddress = async () => {
+    const normalizedPostal = form.postalCode
+      .trim()
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776))
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632))
+      .replace(/[\s-]/g, "");
+
     if (
-      form.province.trim() === "" ||
-      form.city.trim() === "" ||
-      form.postalCode.trim() === "" ||
-      form.address.trim() === ""
+      form.province.trim().length < 2 ||
+      form.city.trim().length < 2 ||
+      !/^\d{10}$/.test(normalizedPostal) ||
+      form.address.trim().length < 5
     ) {
-      toast.error("لطفا همه فیلدهای آدرس را تکمیل کنید", {
-        className: "font-vazir text-[14px] mt-10",
-      });
+      toast.error(
+        !/^\d{10}$/.test(normalizedPostal) && form.postalCode.trim() !== ""
+          ? "کد پستی باید دقیقاً ۱۰ رقم عددی باشد"
+          : "لطفا همه فیلدهای آدرس را به‌درستی تکمیل کنید",
+        {
+          className: "font-vazir text-[14px] mt-10",
+        },
+      );
       return;
     }
 
     try {
       const created = await dispatch(
         addNewAddress({
-          province: form.province,
-          city: form.city,
-          postalCode: form.postalCode,
-          address: form.address,
+          province: form.province.trim(),
+          city: form.city.trim(),
+          postalCode: normalizedPostal,
+          address: form.address.trim(),
         }),
       ).unwrap();
       setSelectedAddress(created.addressId);
@@ -103,7 +137,10 @@ const CheckoutPage = () => {
   };
 
   const handlePay = async () => {
-    if (!selectedAddress) {
+    if (
+      !selectedAddress ||
+      !addresses?.some((item) => item.addressId === selectedAddress)
+    ) {
       toast.error("لطفا ابتدا یک آدرس انتخاب کنید", {
         className: "font-vazir text-[14px] mt-10",
       });
@@ -121,6 +158,7 @@ const CheckoutPage = () => {
     const cartProducts = cartItems.map((item) => ({
       productId: item.id,
       quantity: item.quantity,
+      ...(item.selectedSize ? { selectedSize: item.selectedSize } : {}),
     }));
 
     const finalTotal = Math.max(
@@ -133,6 +171,7 @@ const CheckoutPage = () => {
     const newOrder = {
       orderId: String(Math.trunc(100000000 + Math.random() * 900000000)),
       userId: String(user.id),
+      addressId: selectedAddress,
       status: "در حال پردازش" as const,
       date: new Intl.DateTimeFormat("fa-IR").format(d).replaceAll("/", "-"),
       totalPrice: finalTotal,
@@ -265,10 +304,9 @@ const CheckoutPage = () => {
                   {addresses.map((item) => {
                     const isSelected = selectedAddress === item.addressId;
                     return (
-                      <div
+                      <label
                         key={item.addressId}
-                        onClick={() => setSelectedAddress(item.addressId)}
-                        className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 cursor-pointer transition-all ${
+                        className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 cursor-pointer transition-all focus-within:ring-2 focus-within:ring-black dark:focus-within:ring-sky-400 ${
                           isSelected
                             ? "border-black dark:!border-sky-400 bg-gray-50 shadow-sm ring-1 ring-black dark:!ring-sky-400"
                             : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50"
@@ -314,7 +352,7 @@ const CheckoutPage = () => {
                         <div className="font-vazir text-[12px] text-gray-500 border-t border-gray-100 pt-2">
                           کد پستی: <span className="font-medium text-gray-800">{item.postalCode}</span>
                         </div>
-                      </div>
+                      </label>
                     );
                   })}
                 </div>
@@ -323,7 +361,7 @@ const CheckoutPage = () => {
           </div>
 
           {/* Summary & Pay */}
-          <div className="lg:col-span-4 lg:sticky lg:top-6">
+          <div className="lg:col-span-4 lg:sticky lg:top-24">
             <PriceData
               sumOfPrices={computedPrices}
               sumOfDiscounts={computedDiscounts}

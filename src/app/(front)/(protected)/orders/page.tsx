@@ -1,17 +1,19 @@
 "use client";
 
-import { fetchOrdersByUser } from "@/lib/redux/slices/orderSlice";
+import { cancelOrder, fetchOrdersByUser } from "@/lib/redux/slices/orderSlice";
 import { AppDispatch, RootState } from "@/lib/redux/store";
 import formatPrice from "@/lib/utils/formatPrice";
 import formatPersianDate from "@/lib/utils/formatPersianDate";
 import { handleError } from "@/lib/utils/handleError";
 import { Order, OrderStatus } from "@/types/order";
 import OrderInvoiceModal from "@/components/ui/invoice/OrderInvoiceModal";
+import ConfirmModal from "@/components/ui/modal/ConfirmModal";
 import { TableSkeleton } from "@/components/ui/skeleton/Skeletons";
-import { FileText, Package, PackageX } from "lucide-react";
+import { FileText, Package, PackageX, XCircle } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
 import { useDispatch, useSelector } from "react-redux";
 
 const statusBadgeStyles: Record<OrderStatus, string> = {
@@ -33,10 +35,30 @@ const Orders = () => {
     useState<OrderStatus>("در حال پردازش");
   const [selectedInvoiceOrder, setSelectedInvoiceOrder] =
     useState<Order | null>(null);
+  const [confirmCancelOrderId, setConfirmCancelOrderId] =
+    useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const { orders, loading } = useSelector((state: RootState) => state.order);
   const { user } = useSelector((state: RootState) => state.user);
   const dispatch = useDispatch<AppDispatch>();
+
+  const handleConfirmCancelOrder = async () => {
+    if (!confirmCancelOrderId) return;
+    const orderId = confirmCancelOrderId;
+    setCancellingId(orderId);
+    try {
+      await dispatch(cancelOrder(orderId)).unwrap();
+      toast.success("سفارش با موفقیت لغو شد و موجودی کالا بازگردانی شد", {
+        className: "font-vazir text-[14px] mt-10",
+      });
+      setConfirmCancelOrderId(null);
+    } catch (error) {
+      handleError(error);
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   const fetchOrders = useCallback(async () => {
     if (!user?.id) return;
@@ -55,22 +77,32 @@ const Orders = () => {
     return selectedStatusOrders?.map((item) => {
       const productDetails = item.products.map((p) => ({
         productId: p.productId,
+        selectedSize: p.selectedSize,
         name: p.name ?? "محصول",
         image: p.image ?? "/images/zoodbuy_logo.png",
         price: p.price ?? 0,
         quantity: p.quantity,
       }));
 
+      const resolvedCustomerName =
+        item.customerName ||
+        `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() ||
+        undefined;
+
       return {
         orderId: item.orderId,
         userId: item.userId,
+        customerName: resolvedCustomerName,
         status: item.status,
         products: productDetails,
         date: item.date,
         totalPrice: item.totalPrice,
+        shippingAddress: item.shippingAddress,
+        couponCode: item.couponCode,
+        couponDiscount: item.couponDiscount,
       };
     });
-  }, [orders, selectedType]);
+  }, [orders, selectedType, user?.firstName, user?.lastName]);
 
   useEffect(() => {
     fetchOrders();
@@ -175,14 +207,29 @@ const Orders = () => {
                     <FileText className="h-3.5 w-3.5" />
                     <span>فاکتور</span>
                   </button>
+                  {order.status === "در حال پردازش" && (
+                    <button
+                      type="button"
+                      disabled={cancellingId === order.orderId}
+                      onClick={() => setConfirmCancelOrderId(order.orderId)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 font-vazir text-[12px] font-semibold text-red-600 hover:bg-red-100 disabled:opacity-50 transition cursor-pointer"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      <span>
+                        {cancellingId === order.orderId
+                          ? "در حال لغو..."
+                          : "لغو سفارش"}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
 
               {/* Order Items */}
               <div className="mt-4 divide-y divide-gray-100">
-                {order.products.map((product) => (
+                {order.products.map((product, idx) => (
                   <div
-                    key={product.productId}
+                    key={`${product.productId}-${product.selectedSize ?? idx}`}
                     className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
                   >
                     <div className="flex items-center gap-4">
@@ -199,9 +246,14 @@ const Orders = () => {
                         <p className="font-vazir text-[14px] sm:text-[15px] font-bold text-gray-900">
                           {product.name}
                         </p>
-                        <p className="font-vazir text-[13px] text-gray-500">
-                          تعداد: {formatPrice(product.quantity)} عدد
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2 font-vazir text-[13px] text-gray-500">
+                          <span>تعداد: {formatPrice(product.quantity)} عدد</span>
+                          {product.selectedSize && (
+                            <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-700">
+                              سایز: {product.selectedSize}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -224,6 +276,20 @@ const Orders = () => {
       <OrderInvoiceModal
         order={selectedInvoiceOrder}
         onClose={() => setSelectedInvoiceOrder(null)}
+      />
+
+      <ConfirmModal
+        open={Boolean(confirmCancelOrderId)}
+        title="لغو سفارش"
+        description={
+          confirmCancelOrderId
+            ? `آیا از لغو سفارش شماره ${confirmCancelOrderId} اطمینان دارید؟ پس از لغو، موجودی کالاها به انبار بازگردانده می‌شود.`
+            : ""
+        }
+        confirmLabel="تایید لغو سفارش"
+        loading={Boolean(cancellingId)}
+        onConfirm={handleConfirmCancelOrder}
+        onCancel={() => setConfirmCancelOrderId(null)}
       />
     </div>
   );

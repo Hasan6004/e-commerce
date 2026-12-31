@@ -35,7 +35,7 @@ const Slider = ({ children }) => {
   }, []);
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-md">
+    <div dir="ltr" className="relative overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-md">
       <div
         className="flex transition-transform duration-500 ease-out"
         style={{ transform: `translateX(-${currentIndex * 100}%)` }}

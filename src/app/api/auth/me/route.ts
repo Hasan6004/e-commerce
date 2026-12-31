@@ -1,12 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import jwt from "jsonwebtoken";
+import { jwtVerify } from "jose";
 import { supabaseServer } from "@/lib/supabase/server";
-
-interface DecodedToken {
-  id: string;
-  role: string;
-}
 
 export async function GET() {
   try {
@@ -15,15 +10,17 @@ export async function GET() {
       return NextResponse.json({ user: null });
     }
 
-    const decodedToken = jwt.verify(
-      token,
-      process.env.TOKEN_SECRET,
-    ) as DecodedToken;
+    const secret = new TextEncoder().encode(process.env.TOKEN_SECRET);
+    const { payload } = await jwtVerify(token, secret);
+    const userId = typeof payload.id === "string" ? payload.id : "";
+    if (!userId) {
+      return NextResponse.json({ user: null });
+    }
 
     const { data: user, error } = await supabaseServer
       .from("users")
       .select("id, first_name, last_name, email, role, phone")
-      .eq("id", decodedToken.id)
+      .eq("id", userId)
       .single();
 
     if (error || !user) {

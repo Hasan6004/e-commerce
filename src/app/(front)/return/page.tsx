@@ -1,4 +1,11 @@
+import type { Metadata } from "next";
 import { Box, CheckCircle2, RotateCcw } from "lucide-react";
+
+export const metadata: Metadata = {
+  title: "شرایط بازگشت کالا",
+  description: "ضمانت ۷ روزه بازگشت کالا و شرایط مرجوعی سفارش‌ها در زودبای.",
+  alternates: { canonical: "/return" },
+};
 
 export default function ReturnPage() {
   return (

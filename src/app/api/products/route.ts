@@ -10,10 +10,45 @@ function isSafeImageSrc(src: unknown): src is string {
   if (typeof src !== "string") return false;
   const trimmed = src.trim();
   return (
-    trimmed.startsWith("/") ||
-    trimmed.startsWith("https://") ||
-    trimmed.startsWith("http://")
+    (trimmed.startsWith("/") && !trimmed.startsWith("//")) ||
+    trimmed.startsWith("https://")
   );
+}
+
+function sanitizeSpecs(raw: unknown): Record<string, string> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const key = k.trim();
+    if (!key || key === "__reviews") continue;
+    if (typeof v === "string" && v.trim()) {
+      out[key] = v.trim();
+    }
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+function sanitizeSizeStock(
+  raw: unknown,
+): { sizeStock: Record<string, number> | null; error?: string } {
+  if (raw === undefined || raw === null) return { sizeStock: null };
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    return { sizeStock: null, error: "فرمت موجودی سایزها نامعتبر است" };
+  }
+  const out: Record<string, number> = {};
+  for (const [rawSize, rawQty] of Object.entries(raw)) {
+    const size = rawSize.trim();
+    if (!size) continue;
+    const qty = Number(rawQty);
+    if (!Number.isInteger(qty) || qty < 0) {
+      return {
+        sizeStock: null,
+        error: `موجودی سایز «${size}» باید عدد صحیح غیرمنفی باشد`,
+      };
+    }
+    out[size] = qty;
+  }
+  return { sizeStock: Object.keys(out).length > 0 ? out : null };
 }
 
 export async function GET(req: NextRequest) {
@@ -27,8 +62,8 @@ export async function GET(req: NextRequest) {
 
     if (response.error) {
       return NextResponse.json(
-        { error: "خطا در دریافت محصولات" },
-        { status: 500 },
+        { error: response.error },
+        { status: response.statusCode || 503 },
       );
     }
 
@@ -56,6 +91,7 @@ export async function POST(req: NextRequest) {
       price,
       discountPercent = 0,
       inStock = 0,
+      sizeStock,
       color,
       imageSrc,
       description,
@@ -72,7 +108,16 @@ export async function POST(req: NextRequest) {
 
     const numericPrice = Number(price);
     const numericDiscount = Number(discountPercent) || 0;
-    const numericStock = Number(inStock) || 0;
+    const { sizeStock: parsedSizeStock, error: sizeError } =
+      sanitizeSizeStock(sizeStock);
+
+    if (sizeError) {
+      return NextResponse.json({ error: sizeError }, { status: 400 });
+    }
+
+    const numericStock = parsedSizeStock
+      ? Object.values(parsedSizeStock).reduce((acc, q) => acc + q, 0)
+      : Number(inStock) || 0;
 
     if (
       Number.isNaN(numericPrice) ||
@@ -96,6 +141,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const cleanSpecs = sanitizeSpecs(specs);
     const baseSlug = name
       .trim()
       .toLowerCase()
@@ -103,25 +149,40 @@ export async function POST(req: NextRequest) {
       .replace(/^-|-$/g, "");
     const slug = `${baseSlug || "product"}-${Date.now().toString(36)}`;
 
-    const { data, error } = await supabaseServer
+    const payload: Record<string, unknown> = {
+      slug,
+      name: name.trim(),
+      brand: brand || null,
+      category,
+      price: numericPrice,
+      discount_percent: numericDiscount,
+      in_stock: numericStock,
+      color: color || null,
+      href: "#",
+      image_src: imageSrc || "/images/zoodbuy_logo.png",
+      description: description || "",
+      specs: cleanSpecs,
+      is_active: Boolean(isActive),
+      ...(parsedSizeStock ? { size_stock: parsedSizeStock } : {}),
+    };
+
+    let { data, error } = await supabaseServer
       .from("products")
-      .insert({
-        slug,
-        name: name.trim(),
-        brand: brand || null,
-        category,
-        price: numericPrice,
-        discount_percent: numericDiscount,
-        in_stock: numericStock,
-        color: color || null,
-        href: "#",
-        image_src: imageSrc || "/images/zoodbuy_logo.png",
-        description: description || "",
-        specs: specs ?? null,
-        is_active: Boolean(isActive),
-      })
+      .insert(payload)
       .select()
       .single();
+
+    // Compatibility if size_stock column has not been migrated yet
+    if (error && (error.code === "42703" || error.code === "PGRST204")) {
+      delete payload.size_stock;
+      const retry = await supabaseServer
+        .from("products")
+        .insert(payload)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error || !data) {
       return NextResponse.json(
@@ -131,7 +192,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { product: productMapper(data as DbProductRow) },
+      { product: productMapper(data as DbProductRow, []) },
       { status: 201 },
     );
   } catch {
@@ -158,9 +219,11 @@ export async function PUT(req: NextRequest) {
       price,
       discountPercent,
       inStock,
+      sizeStock,
       color,
       imageSrc,
       description,
+      specs,
       isActive,
     } = body;
 
@@ -171,8 +234,15 @@ export async function PUT(req: NextRequest) {
       );
     }
 
+    const { sizeStock: parsedSizeStock, error: sizeError } =
+      sanitizeSizeStock(sizeStock);
+    if (sizeError) {
+      return NextResponse.json({ error: sizeError }, { status: 400 });
+    }
+
     if (
-      (price !== undefined && (Number.isNaN(Number(price)) || Number(price) < 0)) ||
+      (price !== undefined &&
+        (Number.isNaN(Number(price)) || Number(price) < 0)) ||
       (discountPercent !== undefined &&
         (Number.isNaN(Number(discountPercent)) ||
           Number(discountPercent) < 0 ||
@@ -193,25 +263,48 @@ export async function PUT(req: NextRequest) {
       );
     }
 
-    const { data, error } = await supabaseServer
+    const effectiveStock = parsedSizeStock
+      ? Object.values(parsedSizeStock).reduce((acc, q) => acc + q, 0)
+      : inStock !== undefined
+        ? Number(inStock)
+        : undefined;
+
+    const updates: Record<string, unknown> = {
+      ...(name !== undefined && { name: String(name).trim() }),
+      ...(brand !== undefined && { brand: brand || null }),
+      ...(category !== undefined && { category }),
+      ...(price !== undefined && { price: Number(price) }),
+      ...(discountPercent !== undefined && {
+        discount_percent: Number(discountPercent),
+      }),
+      ...(effectiveStock !== undefined && { in_stock: effectiveStock }),
+      ...(sizeStock !== undefined && { size_stock: parsedSizeStock }),
+      ...(color !== undefined && { color: color || null }),
+      ...(imageSrc !== undefined && { image_src: imageSrc }),
+      ...(description !== undefined && { description }),
+      ...(specs !== undefined && { specs: sanitizeSpecs(specs) }),
+      ...(isActive !== undefined && { is_active: Boolean(isActive) }),
+      updated_at: new Date().toISOString(),
+    };
+
+    let { data, error } = await supabaseServer
       .from("products")
-      .update({
-        ...(name !== undefined && { name }),
-        ...(brand !== undefined && { brand: brand || null }),
-        ...(category !== undefined && { category }),
-        ...(price !== undefined && { price: Number(price) }),
-        ...(discountPercent !== undefined && {
-          discount_percent: Number(discountPercent),
-        }),
-        ...(inStock !== undefined && { in_stock: Number(inStock) }),
-        ...(color !== undefined && { color: color || null }),
-        ...(imageSrc !== undefined && { image_src: imageSrc }),
-        ...(description !== undefined && { description }),
-        ...(isActive !== undefined && { is_active: Boolean(isActive) }),
-      })
+      .update(updates)
       .eq("id", id)
       .select()
       .single();
+
+    if (error && (error.code === "42703" || error.code === "PGRST204")) {
+      delete updates.size_stock;
+      const retry = await supabaseServer
+        .from("products")
+        .update(updates)
+        .eq("id", id)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error || !data) {
       return NextResponse.json(

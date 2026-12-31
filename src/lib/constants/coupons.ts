@@ -40,20 +40,10 @@ export interface CouponResult {
   error?: string;
 }
 
-export function calculateCouponDiscount(
-  rawCode: string | undefined | null,
+export function evaluateCouponDefinition(
+  coupon: CouponDefinition,
   subtotalAfterProductDiscounts: number,
 ): CouponResult {
-  const normalized = (rawCode ?? "").trim().toUpperCase();
-  if (!normalized) {
-    return { valid: false, code: "", discountAmount: 0, error: "کد تخفیف وارد نشده است" };
-  }
-
-  const coupon = DEMO_COUPONS.find((c) => c.code === normalized);
-  if (!coupon) {
-    return { valid: false, code: normalized, discountAmount: 0, error: "کد تخفیف معتبر نیست" };
-  }
-
   if (
     coupon.minOrderTotal &&
     subtotalAfterProductDiscounts < coupon.minOrderTotal
@@ -83,4 +73,21 @@ export function calculateCouponDiscount(
     discountAmount: discount,
     description: coupon.description,
   };
+}
+
+export function calculateCouponDiscount(
+  rawCode: string | undefined | null,
+  subtotalAfterProductDiscounts: number,
+): CouponResult {
+  const normalized = (rawCode ?? "").trim().toUpperCase();
+  if (!normalized) {
+    return { valid: false, code: "", discountAmount: 0, error: "کد تخفیف وارد نشده است" };
+  }
+
+  const coupon = DEMO_COUPONS.find((c) => c.code === normalized);
+  if (!coupon) {
+    return { valid: false, code: normalized, discountAmount: 0, error: "کد تخفیف معتبر نیست" };
+  }
+
+  return evaluateCouponDefinition(coupon, subtotalAfterProductDiscounts);
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { productType } from "@/types/poductType";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, RotateCcw, SlidersHorizontal } from "lucide-react";
 import formatPrice from "@/lib/utils/formatPrice";
 import { Brands } from "@/lib/constants/brands";
@@ -31,7 +31,7 @@ interface ToggleCategoryFilterState {
 const baseFilters: FiltersType = {
   brands: [],
   isAvailable: false,
-  priceRange: [0, 1000000000],
+  priceRange: [0, Infinity],
 };
 
 const Filters = ({ updateProducts, enCategory, products }: FiltersProps) => {
@@ -45,11 +45,23 @@ const Filters = ({ updateProducts, enCategory, products }: FiltersProps) => {
     {},
   );
 
+  const availableBrands = useMemo(() => {
+    const productBrands = Array.from(
+      new Set(
+        products
+          .map((p) => p.brand?.trim())
+          .filter((b): b is string => Boolean(b)),
+      ),
+    );
+    const merged = new Set([...productBrands, ...Brands]);
+    return Array.from(merged);
+  }, [products]);
+
   const isFiltersActive =
     filtersState.brands.length > 0 ||
     filtersState.isAvailable ||
     filtersState.priceRange[0] > 0 ||
-    filtersState.priceRange[1] < 1000000000 ||
+    Number.isFinite(filtersState.priceRange[1]) ||
     (filtersState.categoryFilters &&
       Object.values(filtersState.categoryFilters).some(
         (item) => item.length > 0,
@@ -74,12 +86,13 @@ const Filters = ({ updateProducts, enCategory, products }: FiltersProps) => {
   const handlePriceRangeChange = (): void => {
     setPriceRangeError(false);
     const min = converToLatin(minPrice) || 0;
-    const max = converToLatin(maxPrice) || 1000000000;
-    if (+max < +min) {
+    const rawMax = converToLatin(maxPrice);
+    const max = rawMax ? Number(rawMax) : Infinity;
+    if (max < +min) {
       setPriceRangeError(true);
       return;
     }
-    setFiltersState((prev) => ({ ...prev, priceRange: [+min, +max] }));
+    setFiltersState((prev) => ({ ...prev, priceRange: [+min, max] }));
   };
 
   const handleCategoryFilterChange = (
@@ -111,14 +124,14 @@ const Filters = ({ updateProducts, enCategory, products }: FiltersProps) => {
       setFiltersState({
         brands: [],
         isAvailable: false,
-        priceRange: [0, 1000000000],
+        priceRange: [0, Infinity],
         categoryFilters: initialCategoryFilterValues,
       });
     } else {
       setFiltersState({
         brands: [],
         isAvailable: false,
-        priceRange: [0, 1000000000],
+        priceRange: [0, Infinity],
         categoryFilters: {},
       });
     }
@@ -156,15 +169,29 @@ const Filters = ({ updateProducts, enCategory, products }: FiltersProps) => {
           ([filterKey, selectedValues]) => {
             if (selectedValues.length > 0) {
               result = result.filter((product) => {
+                // Dedicated per-size inventory check for shoes when filtering by "سایز"
+                if (filterKey === "سایز" && product.sizeStock) {
+                  return selectedValues.some(
+                    (val) => Number(product.sizeStock?.[String(val)] ?? 0) > 0,
+                  );
+                }
+
                 const directVal = product[filterKey as keyof productType];
-                const specVal = product.specs?.[filterKey];
-                const allSpecValues = Object.values(product.specs ?? {}).join(
-                  " ",
+                const specEntry = Object.entries(product.specs ?? {}).find(
+                  ([k]) => k.trim().toLowerCase() === filterKey.trim().toLowerCase(),
                 );
-                const searchable =
-                  `${String(directVal ?? "")} ${String(specVal ?? "")} ${allSpecValues} ${product.name}`.toLowerCase();
+                const specVal = specEntry?.[1] ?? product.specs?.[filterKey];
+                if (specVal !== undefined && specVal !== null && String(specVal).trim() !== "") {
+                  const target = String(specVal).toLowerCase();
+                  return selectedValues.some((val) =>
+                    target.includes(String(val).toLowerCase()),
+                  );
+                }
+
+                const fallbackText =
+                  `${String(directVal ?? "")} ${Object.values(product.specs ?? {}).join(" ")} ${product.name}`.toLowerCase();
                 return selectedValues.some((val) =>
-                  searchable.includes(String(val).toLowerCase()),
+                  fallbackText.includes(String(val).toLowerCase()),
                 );
               });
             }
@@ -225,21 +252,19 @@ const Filters = ({ updateProducts, enCategory, products }: FiltersProps) => {
       </div>
 
       {/* In-stock switch */}
-      <div
-        className="flex items-center justify-between py-4 border-b border-gray-100 cursor-pointer"
-        onClick={handleInStockChange}
-      >
-        <p className="font-vazir text-[14px] font-semibold text-gray-800">
+      <label className="flex items-center justify-between py-4 border-b border-gray-100 cursor-pointer">
+        <span className="font-vazir text-[14px] font-semibold text-gray-800">
           فقط کالاهای موجود
-        </p>
-        <div onClick={(e) => e.stopPropagation()} dir="ltr">
+        </span>
+        <div dir="ltr">
           <Switch
+            aria-label="فقط کالاهای موجود"
             className="cursor-pointer"
             checked={filtersState.isAvailable}
             onCheckedChange={handleInStockChange}
           />
         </div>
-      </div>
+      </label>
 
       {/* Brand Accordion */}
       <div className="border-b border-gray-100 py-3">
@@ -265,7 +290,7 @@ const Filters = ({ updateProducts, enCategory, products }: FiltersProps) => {
 
         {toggleBrand && (
           <div className="mt-2 max-h-[200px] space-y-1 overflow-y-auto pr-1">
-            {Brands.map((item, index) => {
+            {availableBrands.map((item, index) => {
               const checked = filtersState.brands.includes(item);
               return (
                 <Fragment key={item + index}>

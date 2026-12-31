@@ -4,6 +4,7 @@ import { handleError } from "@/lib/utils/handleError";
 import formatPrice from "@/lib/utils/formatPrice";
 import { User } from "@/types/user";
 import axios from "axios";
+import ConfirmModal from "@/components/ui/modal/ConfirmModal";
 import { TableSkeleton } from "@/components/ui/skeleton/Skeletons";
 import { Search, Users } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -13,6 +14,8 @@ const UserManagementPage = () => {
   const [users, setUsers] = useState<User[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [pendingRoleUser, setPendingRoleUser] = useState<User | null>(null);
+  const [updatingRole, setUpdatingRole] = useState(false);
 
   useEffect(() => {
     const fetchUsers = async () => {
@@ -30,26 +33,31 @@ const UserManagementPage = () => {
     fetchUsers();
   }, []);
 
-  const handleRoleToggle = async (user: User) => {
-    const nextRole = user.role === "admin" ? "customer" : "admin";
+  const handleConfirmRoleToggle = async () => {
+    if (!pendingRoleUser) return;
+    const nextRole = pendingRoleUser.role === "admin" ? "customer" : "admin";
+    setUpdatingRole(true);
     try {
       const res = await axios.patch<{ user: User }>(
         "/api/admin/users",
-        { userId: user.id, role: nextRole },
+        { userId: pendingRoleUser.id, role: nextRole },
         { withCredentials: true },
       );
       setUsers((prev) =>
-        prev.map((u) => (u.id === user.id ? res.data.user : u)),
+        prev.map((u) => (u.id === pendingRoleUser.id ? res.data.user : u)),
       );
       toast.success("نقش کاربر با موفقیت تغییر یافت", {
         className: "font-vazir text-[14px] mt-10",
       });
+      setPendingRoleUser(null);
     } catch (error) {
       if (axios.isAxiosError(error)) {
         handleError(error.response?.data?.error || "خطا در تغییر نقش کاربر");
       } else {
         handleError(error);
       }
+    } finally {
+      setUpdatingRole(false);
     }
   };
 
@@ -136,8 +144,9 @@ const UserManagementPage = () => {
                     <td className="p-3.5">
                       <button
                         type="button"
-                        onClick={() => handleRoleToggle(u)}
-                        className="rounded-xl border border-gray-300 bg-white px-3.5 py-1.5 text-[12px] font-medium text-gray-800 hover:bg-black hover:text-white hover:border-black transition cursor-pointer"
+                        disabled={updatingRole}
+                        onClick={() => setPendingRoleUser(u)}
+                        className="rounded-xl border border-gray-300 bg-white px-3.5 py-1.5 text-[12px] font-medium text-gray-800 hover:bg-black hover:text-white hover:border-black disabled:opacity-50 transition cursor-pointer"
                       >
                         {u.role === "admin" ? "تغییر به مشتری" : "ارتقا به ادمین"}
                       </button>
@@ -149,6 +158,21 @@ const UserManagementPage = () => {
           </div>
         )}
       </div>
+
+      <ConfirmModal
+        open={Boolean(pendingRoleUser)}
+        title="تایید تغییر نقش کاربر"
+        description={
+          pendingRoleUser
+            ? `آیا مطمئن هستید که می‌خواهید نقش «${pendingRoleUser.firstName} ${pendingRoleUser.lastName}» را به «${pendingRoleUser.role === "admin" ? "مشتری" : "ادمین"}» تغییر دهید؟`
+            : ""
+        }
+        confirmLabel="تایید تغییر نقش"
+        variant={pendingRoleUser?.role === "admin" ? "danger" : "default"}
+        loading={updatingRole}
+        onConfirm={handleConfirmRoleToggle}
+        onCancel={() => setPendingRoleUser(null)}
+      />
     </div>
   );
 };

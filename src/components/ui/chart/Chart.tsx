@@ -55,11 +55,22 @@ export default function MonthlySalesChart({
               tick={{ fontSize: 12, fill: isDark ? "#cbd5e1" : "#475569" }}
             />
             <YAxis
+              yAxisId="sales"
               tickFormatter={(val) =>
                 typeof val === "number" ? formatPrice(val) : String(val)
               }
               tick={{ fontSize: 11, fill: isDark ? "#cbd5e1" : "#475569" }}
               width={75}
+            />
+            <YAxis
+              yAxisId="orders"
+              orientation="right"
+              allowDecimals={false}
+              tickFormatter={(val) =>
+                typeof val === "number" ? formatPrice(val) : String(val)
+              }
+              tick={{ fontSize: 11, fill: "#10b981" }}
+              width={40}
             />
             <Tooltip
               contentStyle={{
@@ -74,6 +85,7 @@ export default function MonthlySalesChart({
             />
             <Legend />
             <Line
+              yAxisId="sales"
               type="monotone"
               dataKey="فروش"
               stroke={isDark ? "#38bdf8" : "#111827"}
@@ -81,11 +93,12 @@ export default function MonthlySalesChart({
               dot={false}
             />
             <Line
+              yAxisId="orders"
               type="monotone"
               dataKey="سفارشات"
               stroke="#10b981"
               strokeWidth={3}
-              dot={false}
+              dot={{ r: 3 }}
             />
           </LineChart>
         </ResponsiveContainer>

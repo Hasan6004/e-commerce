@@ -24,6 +24,8 @@ export function useAddresses(addresses: Address[]) {
   const [editEnabled, setEditEnabled] = useState<boolean>(false);
   const [editedAddressId, setEditedAddressId] = useState<string>("");
   const [saving, setSaving] = useState<boolean>(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<boolean>(false);
 
   const router = useRouter();
 
@@ -37,7 +39,14 @@ export function useAddresses(addresses: Address[]) {
     setToggleAddressOverlay(false);
   };
 
-  const handleDelete = async (addressId: string) => {
+  const requestDelete = (addressId: string) => {
+    setPendingDeleteId(addressId);
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDeleteId) return;
+    const addressId = pendingDeleteId;
+    setDeleting(true);
     try {
       await api.delete("/api/addresses", {
         data: { addressId },
@@ -48,6 +57,7 @@ export function useAddresses(addresses: Address[]) {
       setAddressesState((prev) =>
         prev.filter((item) => item.addressId !== addressId),
       );
+      setPendingDeleteId(null);
     } catch (error: unknown) {
       if (axios.isAxiosError(error) && error.response?.status === 401) {
         toast.error("لطفا ابتدا وارد شوید", {
@@ -59,6 +69,8 @@ export function useAddresses(addresses: Address[]) {
       } else {
         handleError(error);
       }
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -76,15 +88,26 @@ export function useAddresses(addresses: Address[]) {
   };
 
   const handleAddressSave = async () => {
+    const normalizedPostal = form.postalCode
+      .trim()
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776))
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632))
+      .replace(/[\s-]/g, "");
+
     if (
-      form.province.trim() === "" ||
-      form.city.trim() === "" ||
-      form.postalCode.trim() === "" ||
-      form.address.trim() === ""
+      form.province.trim().length < 2 ||
+      form.city.trim().length < 2 ||
+      !/^\d{10}$/.test(normalizedPostal) ||
+      form.address.trim().length < 5
     ) {
-      toast.error("لطفا همه موارد را پر کنید", {
-        className: "font-vazir text-[14px] mt-10",
-      });
+      toast.error(
+        !/^\d{10}$/.test(normalizedPostal) && form.postalCode.trim() !== ""
+          ? "کد پستی باید دقیقاً ۱۰ رقم عددی باشد"
+          : "لطفا همه موارد را به‌درستی تکمیل کنید",
+        {
+          className: "font-vazir text-[14px] mt-10",
+        },
+      );
       return;
     }
 
@@ -95,7 +118,7 @@ export function useAddresses(addresses: Address[]) {
           addressId: editedAddressId,
           province: form.province.trim(),
           city: form.city.trim(),
-          postalCode: form.postalCode.trim(),
+          postalCode: normalizedPostal,
           address: form.address.trim(),
         };
         const res = await api.put<{ updatedAddress: Address }>(
@@ -115,7 +138,7 @@ export function useAddresses(addresses: Address[]) {
         const newAddress = {
           province: form.province.trim(),
           city: form.city.trim(),
-          postalCode: form.postalCode.trim(),
+          postalCode: normalizedPostal,
           address: form.address.trim(),
         };
         const res = await api.post<{ addedAddress: Address }>(
@@ -151,8 +174,12 @@ export function useAddresses(addresses: Address[]) {
     setForm,
     editEnabled,
     saving,
+    deleting,
+    pendingDeleteId,
+    setPendingDeleteId,
     handleEdit,
-    handleDelete,
+    requestDelete,
+    confirmDelete,
     handleAddressSave,
     toggleAddressOverlay,
     setToggleAddressOverlay,

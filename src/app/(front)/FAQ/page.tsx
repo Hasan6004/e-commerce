@@ -1,4 +1,11 @@
+import type { Metadata } from "next";
 import { HelpCircle } from "lucide-react";
+
+export const metadata: Metadata = {
+  title: "سوالات متداول",
+  description: "پاسخ به پرسش‌های پرتکرار درباره ثبت سفارش، زمان ارسال و شرایط بازگشت کالا در زودبای.",
+  alternates: { canonical: "/FAQ" },
+};
 
 const faqs = [
   {

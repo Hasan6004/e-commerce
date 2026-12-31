@@ -1,6 +1,7 @@
 "use client";
 
 import AddressModal from "@/app/(front)/(protected)/addresses/components/AddressModal";
+import ConfirmModal from "@/components/ui/modal/ConfirmModal";
 import formatPrice from "@/lib/utils/formatPrice";
 import { Address } from "@/types/address";
 import { MapPin, Plus } from "lucide-react";
@@ -13,8 +14,12 @@ const AddressesUI = ({ addresses }: { addresses: Address[] }) => {
     setForm,
     editEnabled,
     saving,
+    deleting,
+    pendingDeleteId,
+    setPendingDeleteId,
     handleEdit,
-    handleDelete,
+    requestDelete,
+    confirmDelete,
     addressesState,
     handleAddressSave,
     toggleAddressOverlay,
@@ -57,11 +62,21 @@ const AddressesUI = ({ addresses }: { addresses: Address[] }) => {
       <AddressList
         addresses={addressesState}
         onEdit={handleEdit}
-        onDelete={handleDelete}
+        onDelete={requestDelete}
         onAddNew={() => {
           resetModalState();
           setToggleAddressOverlay(true);
         }}
+      />
+
+      <ConfirmModal
+        open={Boolean(pendingDeleteId)}
+        title="حذف آدرس"
+        description="آیا از حذف این نشانی اطمینان دارید؟"
+        confirmLabel="حذف آدرس"
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDeleteId(null)}
       />
 
       {toggleAddressOverlay && (

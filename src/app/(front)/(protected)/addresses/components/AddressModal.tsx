@@ -1,7 +1,7 @@
 "use client";
 
 import { MapPin, X } from "lucide-react";
-import React from "react";
+import React, { useEffect } from "react";
 
 interface formInterface {
   province: string;
@@ -29,14 +29,24 @@ const AddressModal = ({
   title = "افزودن آدرس جدید",
   saving = false,
 }: AddressModalProps) => {
-  const handleCancelModal = () => {
+  const handleCancelModal = React.useCallback(() => {
     if (onCancel) {
       onCancel();
     } else {
       setForm({ province: "", city: "", address: "", postalCode: "" });
       setToggleAddressOverlay(false);
     }
-  };
+  }, [onCancel, setForm, setToggleAddressOverlay]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving) {
+        handleCancelModal();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleCancelModal, saving]);
 
   return (
     <div
@@ -44,6 +54,9 @@ const AddressModal = ({
       onClick={handleCancelModal}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="address-modal-title"
         className="w-full max-w-[440px] rounded-3xl border border-gray-200 bg-white p-6 sm:p-7 shadow-2xl"
         dir="rtl"
         onClick={(e) => e.stopPropagation()}
@@ -54,7 +67,10 @@ const AddressModal = ({
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gray-100 text-gray-800">
               <MapPin className="h-4 w-4" />
             </div>
-            <h3 className="font-vazir text-[17px] font-bold text-gray-900">
+            <h3
+              id="address-modal-title"
+              className="font-vazir text-[17px] font-bold text-gray-900"
+            >
               {title}
             </h3>
           </div>

@@ -1,4 +1,11 @@
+import type { Metadata } from "next";
 import { FileText, Scale, ShieldAlert, UserCheck } from "lucide-react";
+
+export const metadata: Metadata = {
+  title: "قوانین و مقررات",
+  description: "قوانین و مقررات استفاده از خدمات فروشگاه اینترنتی زودبای.",
+  alternates: { canonical: "/rules" },
+};
 
 const rulesList = [
   {

@@ -40,8 +40,10 @@ const Navbar = () => {
   );
 
   const [toggleAccountLinks, setToggleAccountLinks] = useState<boolean>(false);
+  const [toggleCategories, setToggleCategories] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const accountLinksRef = useRef<HTMLDivElement>(null);
+  const categoriesMenuRef = useRef<HTMLLIElement>(null);
 
   const cartItems = useSelector((state: RootState) => state.cart);
   const cartCount = isAuthenticated ? cartItems.length : 0;
@@ -63,11 +65,26 @@ const Navbar = () => {
       ) {
         setToggleAccountLinks(false);
       }
+      if (
+        categoriesMenuRef.current &&
+        !categoriesMenuRef.current.contains(event.target as Node)
+      ) {
+        setToggleCategories(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setToggleAccountLinks(false);
+        setToggleCategories(false);
+      }
     };
 
     document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
     };
   }, []);
 
@@ -89,11 +106,11 @@ const Navbar = () => {
   };
   return !showNavbar ? null : (
     <>
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200/80">
-      <nav className="mx-auto max-w-7xl px-4 sm:px-8 py-3.5">
-        <div className="flex flex-row justify-between items-center gap-4 relative">
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200/80" dir="ltr">
+      <nav aria-label="ناوبری اصلی" className="mx-auto max-w-7xl px-4 sm:px-8 py-3.5">
+        <div className="flex flex-row justify-between items-center gap-3 md:gap-4 relative">
           {/* Left actions (Theme, Cart, Account, Search) */}
-          <div className="flex-6 md:flex-[1.7] lg:flex-[2] flex items-center gap-2.5 sm:gap-3">
+          <div className="flex-6 md:flex-[1.9] lg:flex-[2] flex items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={toggleTheme}
@@ -110,6 +127,8 @@ const Navbar = () => {
 
             <Link
               href="/cart"
+              aria-label="سبد خرید"
+              title="سبد خرید"
               className="hidden md:inline-flex relative items-center justify-center h-10 w-10 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-800 transition"
             >
               <GrCart className="w-[18px] h-[18px]" />
@@ -121,11 +140,18 @@ const Navbar = () => {
             </Link>
 
             <div ref={accountLinksRef} className="hidden md:block relative">
-              {!authchecked ? null : isAuthenticated ? (
+              {!authchecked ? (
+                <div
+                  aria-hidden="true"
+                  className="h-10 w-10 rounded-xl border border-gray-200 bg-gray-100 animate-pulse"
+                />
+              ) : isAuthenticated ? (
                 <>
                   <button
                     type="button"
-                    disabled={!authchecked}
+                    aria-label="منوی حساب کاربری"
+                    aria-expanded={toggleAccountLinks}
+                    title="حساب کاربری"
                     onClick={() => setToggleAccountLinks(!toggleAccountLinks)}
                     className="flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-800 transition cursor-pointer"
                   >
@@ -134,46 +160,50 @@ const Navbar = () => {
                   {toggleAccountLinks && (
                     <div className="absolute top-full left-0 mt-2 bg-white shadow-xl border border-gray-200/90 rounded-2xl min-w-[200px] z-50 overflow-hidden">
                       <ul className="flex flex-col font-vazir text-[14px]">
-                        <Link
-                          href={"/profile"}
-                          onClick={() => setToggleAccountLinks(false)}
-                        >
-                          <div className="flex flex-row justify-between items-center px-4 py-3 hover:bg-gray-50 border-b border-gray-100">
+                        <li>
+                          <Link
+                            href="/profile"
+                            onClick={() => setToggleAccountLinks(false)}
+                            className="flex flex-row justify-between items-center px-4 py-3 hover:bg-gray-50 border-b border-gray-100"
+                          >
                             <MdOutlineKeyboardArrowLeft className="text-gray-400" />
-                            <p className="font-bold text-gray-900">
+                            <span className="font-bold text-gray-900">
                               {user?.firstName} {user?.lastName}
-                            </p>
-                          </div>
-                        </Link>
+                            </span>
+                          </Link>
+                        </li>
                         {accountLinks.map((item, index) => {
                           if (item.name === "logout") {
                             return (
-                              <Fragment key={item.name}>
-                                <div
-                                  className="flex flex-row justify-end items-center gap-3 px-4 py-3 cursor-pointer text-red-600 hover:bg-red-50 transition"
+                              <li key={item.name}>
+                                <button
+                                  type="button"
+                                  className="w-full flex flex-row justify-end items-center gap-3 px-4 py-3 cursor-pointer text-red-600 hover:bg-red-50 transition"
                                   onClick={handleLogout}
                                 >
-                                  <p>{item.text}</p>
+                                  <span>{item.text}</span>
                                   <item.icon className="w-[18px] h-[18px]" />
-                                </div>
-                              </Fragment>
-                            );
-                          } else {
-                            return (
-                              <Link href={item.href!} key={item.name}>
-                                <div
-                                  className="flex flex-row justify-end items-center cursor-pointer gap-3 px-4 py-3 text-gray-700 hover:bg-gray-50 transition"
-                                  onClick={() => setToggleAccountLinks(false)}
-                                >
-                                  <p>{item.text}</p>
-                                  <item.icon className="w-[18px] h-[18px]" />
-                                </div>
-                                {index !== accountLinks.length - 1 && (
-                                  <div className="h-[1px] w-[90%] bg-gray-100 mx-auto" />
-                                )}
-                              </Link>
+                                </button>
+                              </li>
                             );
                           }
+                          return (
+                            <Fragment key={item.name}>
+                              <li>
+                                <Link
+                                  href={item.href!}
+                                  onClick={() => setToggleAccountLinks(false)}
+                                  className="flex flex-row justify-end items-center cursor-pointer gap-3 px-4 py-3 text-gray-700 hover:bg-gray-50 transition"
+                                >
+                                  <span>{item.text}</span>
+                                  <item.icon className="w-[18px] h-[18px]" />
+                                </Link>
+                              </li>
+                              {index !== accountLinks.length - 1 && (
+                                <li aria-hidden="true" className="h-[1px] w-[90%] bg-gray-100 mx-auto" />
+                              )}
+                            </Fragment>
+                          );
                         })}
                       </ul>
                     </div>
@@ -182,6 +212,8 @@ const Navbar = () => {
               ) : (
                 <Link
                   href="/auth/login"
+                  aria-label="ورود به حساب کاربری"
+                  title="ورود به حساب کاربری"
                   className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-800 transition"
                 >
                   <IoPersonOutline className="w-[18px] h-[18px]" />
@@ -189,9 +221,10 @@ const Navbar = () => {
               )}
             </div>
 
-            <div className="relative w-full max-w-[400px] lg:min-w-[260px]">
+            <div className="relative w-full max-w-[400px] md:min-w-[190px] lg:min-w-[260px]">
               <input
                 type="text"
+                aria-label="جست‌وجوی محصول"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => {
@@ -200,12 +233,17 @@ const Navbar = () => {
                   }
                 }}
                 className="w-full rounded-xl border border-gray-200 bg-gray-50 pl-9 pr-3.5 py-2 text-right font-vazir text-[13px] sm:text-[14px] text-gray-900 placeholder:text-gray-400 focus:border-black focus:bg-white focus:outline-none transition"
-                placeholder="جست‌وجوی محصول..."
+                placeholder="جست‌وجو..."
               />
-              <IoSearchOutline
+              <button
+                type="button"
                 onClick={handleSearch}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 cursor-pointer hover:text-black w-[18px] h-[18px]"
-              />
+                aria-label="جست‌وجوی محصول"
+                title="جست‌وجو"
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 cursor-pointer hover:text-black flex items-center justify-center"
+              >
+                <IoSearchOutline className="w-[18px] h-[18px]" />
+              </button>
             </div>
           </div>
 
@@ -233,27 +271,43 @@ const Navbar = () => {
               </li>
             )}
 
-            <li className="flex flex-col items-center justify-center cursor-pointer relative group">
-              <div
-                className={`flex flex-row justify-center items-center gap-0.5 py-1 ${navLinkClass(
+            <li
+              ref={categoriesMenuRef}
+              className="flex flex-col items-center justify-center relative group"
+              onMouseEnter={() => setToggleCategories(true)}
+              onMouseLeave={() => setToggleCategories(false)}
+            >
+              <button
+                type="button"
+                aria-expanded={toggleCategories}
+                aria-haspopup="menu"
+                onClick={() => setToggleCategories((prev) => !prev)}
+                className={`flex flex-row justify-center items-center gap-0.5 py-1 cursor-pointer ${navLinkClass(
                   Boolean(pathname?.startsWith("/category")),
                 )}`}
               >
                 <MdOutlineKeyboardArrowDown />
                 <span>دسته‌بندی</span>
-              </div>
-              <ul className="absolute right-0 top-full bg-white shadow-xl border border-gray-200/90 rounded-2xl min-w-[190px] z-50 hidden group-hover:block overflow-hidden py-1">
-                {categories.map((cat, i) => (
-                  <Link
-                    key={i}
-                    href={`/category/${encodeURIComponent(cat.enCategory)}`}
-                  >
-                    <li className="px-4 py-2.5 hover:bg-gray-50 text-right text-gray-700 hover:text-black cursor-pointer font-vazir text-[14px] transition">
-                      {cat.category}
+              </button>
+              {toggleCategories && (
+                <ul
+                  role="menu"
+                  className="absolute right-0 top-full bg-white shadow-xl border border-gray-200/90 rounded-2xl min-w-[190px] z-50 overflow-hidden py-1"
+                >
+                  {categories.map((cat) => (
+                    <li key={cat.enCategory} role="none">
+                      <Link
+                        role="menuitem"
+                        href={`/category/${encodeURIComponent(cat.enCategory)}`}
+                        onClick={() => setToggleCategories(false)}
+                        className="block px-4 py-2.5 hover:bg-gray-50 text-right text-gray-700 hover:text-black cursor-pointer font-vazir text-[14px] transition"
+                      >
+                        {cat.category}
+                      </Link>
                     </li>
-                  </Link>
-                ))}
-              </ul>
+                  ))}
+                </ul>
+              )}
             </li>
 
             <li className={navLinkClass(pathname === "/home" || pathname === "/")}>
@@ -279,33 +333,38 @@ const Navbar = () => {
 
       {/* Mobile Bottom Nav */}
       {!pathname?.startsWith("/adminPanel") && (
-        <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 flex flex-row justify-between items-center bg-white/95 backdrop-blur-md border-t border-gray-200 py-2 px-1 shadow-lg">
-          {mobileLinks.map((item) => {
-            const isActive =
-              isAuthenticated && item.name === "account"
-                ? pathname === "/account"
-                : pathname === item.href;
-            if (item.name === "adminPanel" && user?.role !== "admin")
-              return null;
-            return (
-              <ul key={item.href} className="cursor-pointer flex-1">
-                <Link
-                  href={
-                    item.name === "account" && isAuthenticated
-                      ? "/account"
-                      : item.href
-                  }
-                  className={`font-vazir ${
-                    isActive ? "font-bold text-black" : "text-gray-500"
-                  } text-[12px] flex flex-col items-center justify-center gap-1`}
-                >
-                  <item.icon className="w-[22px] h-[22px]" />
-                  <span>{item.text}</span>
-                </Link>
-              </ul>
-            );
-          })}
-        </div>
+        <nav
+          aria-label="ناوبری موبایل"
+          className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-t border-gray-200 py-2 px-1 shadow-lg"
+        >
+          <ul className="flex flex-row justify-between items-center w-full">
+            {mobileLinks.map((item) => {
+              const isActive =
+                isAuthenticated && item.name === "account"
+                  ? pathname === "/account"
+                  : pathname === item.href;
+              if (item.name === "adminPanel" && user?.role !== "admin")
+                return null;
+              return (
+                <li key={item.href} className="flex-1">
+                  <Link
+                    href={
+                      item.name === "account" && isAuthenticated
+                        ? "/account"
+                        : item.href
+                    }
+                    className={`font-vazir ${
+                      isActive ? "font-bold text-black" : "text-gray-500"
+                    } text-[12px] flex flex-col items-center justify-center gap-1`}
+                  >
+                    <item.icon className="w-[22px] h-[22px]" />
+                    <span>{item.text}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
       )}
     </>
   );

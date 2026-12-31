@@ -1,10 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
+import { SignJWT } from "jose";
 import { userLogin } from "@/lib/login/queries";
+import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`login:${ip}`, 12, 5 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "تعداد تلاش‌های ورود بیش از حد مجاز است. لطفا چند دقیقه دیگر تلاش کنید" },
+        { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+      );
+    }
+
     const reqBody = await req.json();
     const rawEmail = typeof reqBody?.email === "string" ? reqBody.email : "";
     const password = typeof reqBody?.password === "string" ? reqBody.password : "";
@@ -50,15 +60,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Create token
-    const tokenData = {
-      id: data.id,
-      role: data.role,
-    };
+    if (!process.env.TOKEN_SECRET) {
+      return NextResponse.json(
+        { error: "تنظیمات امنیتی سرور کامل نیست" },
+        { status: 500 },
+      );
+    }
 
-    const token = jwt.sign(tokenData, process.env.TOKEN_SECRET!, {
-      expiresIn: "7d",
-    });
+    const secret = new TextEncoder().encode(process.env.TOKEN_SECRET);
+    const token = await new SignJWT({
+      id: String(data.id),
+      role: data.role,
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuedAt()
+      .setExpirationTime("7d")
+      .sign(secret);
 
     const response = NextResponse.json({
       message: "ورود با موفقیت انجام شد",

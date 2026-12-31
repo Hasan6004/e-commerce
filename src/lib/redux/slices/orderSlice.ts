@@ -36,6 +36,7 @@ export const fetchOrdersByUser = createAsyncThunk<
 });
 
 export interface CreateOrderPayload extends Order {
+  addressId: string;
   couponCode?: string;
 }
 
@@ -58,6 +59,30 @@ export const createOrder = createAsyncThunk<
       return rejectWithValue(String(error.response.data.error));
     }
     return rejectWithValue("خطا در ایجاد سفارش");
+  }
+});
+
+export const cancelOrder = createAsyncThunk<
+  { orderId: string },
+  string,
+  { rejectValue: string; state: RootState }
+>("orders/cancel", async (orderId, { getState, rejectWithValue }) => {
+  const userId = (getState() as { user: userState }).user?.user?.id;
+  if (!userId) {
+    return rejectWithValue("لطفا ابتدا وارد شوید");
+  }
+  try {
+    await axios.patch(
+      "/api/orders",
+      { orderId, status: "لغو شده" },
+      { withCredentials: true },
+    );
+    return { orderId };
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.data?.error) {
+      return rejectWithValue(String(error.response.data.error));
+    }
+    return rejectWithValue("خطا در لغو سفارش");
   }
 });
 
@@ -96,6 +121,15 @@ const orderSlice = createSlice({
           state.orders.push(action.payload);
         } else {
           state.orders = [action.payload];
+        }
+      })
+      .addCase(cancelOrder.fulfilled, (state, action) => {
+        if (state.orders) {
+          state.orders = state.orders.map((o) =>
+            o.orderId === action.payload.orderId
+              ? { ...o, status: "لغو شده" }
+              : o,
+          );
         }
       })
       .addCase(createOrder.rejected, (state, action) => {

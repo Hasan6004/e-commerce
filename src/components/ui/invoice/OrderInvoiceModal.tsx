@@ -5,6 +5,7 @@ import formatPersianDate from "@/lib/utils/formatPersianDate";
 import { Order } from "@/types/order";
 import { Printer, X } from "lucide-react";
 import Image from "next/image";
+import { useEffect } from "react";
 
 interface OrderInvoiceModalProps {
   order: Order | null;
@@ -15,6 +16,15 @@ export default function OrderInvoiceModal({
   order,
   onClose,
 }: OrderInvoiceModalProps) {
+  useEffect(() => {
+    if (!order) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [order, onClose]);
+
   if (!order) return null;
 
   const itemsTotal = order.products.reduce(
@@ -34,12 +44,15 @@ export default function OrderInvoiceModal({
     >
       <div
         id="printable-invoice"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="invoice-modal-title"
         className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-gray-200 bg-white p-6 sm:p-8 shadow-2xl font-vazir"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Actions (hidden in print) */}
         <div className="mb-6 flex items-center justify-between border-b border-gray-100 pb-4 print:hidden">
-          <h2 className="text-[18px] font-bold text-gray-900">
+          <h2 id="invoice-modal-title" className="text-[18px] font-bold text-gray-900">
             فاکتور و جزئیات سفارش
           </h2>
           <div className="flex items-center gap-2">
@@ -108,6 +121,18 @@ export default function OrderInvoiceModal({
             <span className="text-gray-500">وضعیت سفارش: </span>
             <strong className="text-gray-900">{order.status}</strong>
           </div>
+          {order.shippingAddress && (
+            <div className="sm:col-span-2 border-t border-gray-200/70 pt-2.5 text-gray-700 leading-relaxed">
+              <span className="text-gray-500">نشانی تحویل: </span>
+              <strong className="text-gray-900">
+                {order.shippingAddress.province}، {order.shippingAddress.city} —{" "}
+                {order.shippingAddress.fullAddress}
+              </strong>
+              <span className="mr-2 text-[12px] text-gray-500">
+                (کد پستی: {order.shippingAddress.postalCode})
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Items Table */}
@@ -122,10 +147,10 @@ export default function OrderInvoiceModal({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {order.products.map((item) => {
+              {order.products.map((item, idx) => {
                 const lineTotal = (item.price ?? 0) * item.quantity;
                 return (
-                  <tr key={item.productId} className="text-gray-800">
+                  <tr key={`${item.productId}-${item.selectedSize ?? idx}`} className="text-gray-800">
                     <td className="p-3">
                       <div className="flex items-center gap-2.5">
                         {item.image && (
@@ -137,9 +162,16 @@ export default function OrderInvoiceModal({
                             className="h-9 w-9 rounded-lg border border-gray-200 object-cover shrink-0 print:hidden"
                           />
                         )}
-                        <span className="font-semibold">
-                          {item.name ?? `محصول #${item.productId}`}
-                        </span>
+                        <div className="flex flex-col">
+                          <span className="font-semibold">
+                            {item.name ?? `محصول #${item.productId}`}
+                          </span>
+                          {item.selectedSize && (
+                            <span className="text-[11px] text-gray-500">
+                              سایز: {item.selectedSize}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </td>
                     <td className="p-3 text-center">

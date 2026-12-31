@@ -19,6 +19,8 @@ export type productType = {
   discountPercent: number;
   inStock: number;
 
+  sizeStock?: Record<string, number>;
+
   color?: string;
 
   category: string;

@@ -4,19 +4,21 @@ import { useFormChanged } from "@/lib/hooks/useFormChanged";
 import { updateUser } from "@/lib/redux/slices/userSlice";
 import { AppDispatch, RootState } from "@/lib/redux/store";
 import { handleError } from "@/lib/utils/handleError";
-import { Save, User as UserIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { Eye, EyeOff, Save, User as UserIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { useDispatch, useSelector } from "react-redux";
 
 const Profile = () => {
-  const { user, loading } = useSelector((state: RootState) => state.user);
+  const { user, loading, authchecked } = useSelector(
+    (state: RootState) => state.user,
+  );
 
   const [firstName, setFirstName] = useState<string>(user?.firstName || "");
   const [lastName, setLastName] = useState<string>(user?.lastName || "");
   const [email, setEmail] = useState<string>(user?.email || "");
   const [password, setPassword] = useState<string>("");
+  const [showPassword, setShowPassword] = useState<boolean>(false);
   const [phone, setPhone] = useState<string>(user?.phone || "");
 
   useEffect(() => {
@@ -28,25 +30,52 @@ const Profile = () => {
     }
   }, [user]);
 
-  const router = useRouter();
   const dispatch = useDispatch<AppDispatch>();
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!firstName.trim() || !lastName.trim()) {
+      toast.error("نام و نام خانوادگی نمی‌تواند خالی باشد", {
+        className: "font-vazir text-[14px] mt-10",
+      });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      toast.error("لطفا یک ایمیل معتبر وارد کنید", {
+        className: "font-vazir text-[14px] mt-10",
+      });
+      return;
+    }
+    const cleanPhone = phone
+      .trim()
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776));
+    if (cleanPhone && !/^0?9\d{9}$/.test(cleanPhone) && !/^\+?\d{8,15}$/.test(cleanPhone)) {
+      toast.error("شماره موبایل نامعتبر است", {
+        className: "font-vazir text-[14px] mt-10",
+      });
+      return;
+    }
+    if (password.trim() && password.length < 6) {
+      toast.error("طول رمز عبور جدید باید حداقل ۶ کاراکتر باشد", {
+        className: "font-vazir text-[14px] mt-10",
+      });
+      return;
+    }
+
     try {
       await dispatch(
         updateUser({
-          firstName,
-          lastName,
-          email,
-          phone,
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          email: email.trim().toLowerCase(),
+          phone: cleanPhone,
           ...(password.trim() ? { password } : {}),
         }),
       ).unwrap();
+      setPassword("");
       toast.success("اطلاعات با موفقیت به‌روزرسانی شد", {
         className: "font-vazir text-[14px] mt-10",
       });
-      router.push("/home");
     } catch (error) {
       handleError(error);
     }
@@ -62,6 +91,15 @@ const Profile = () => {
 
   const currentValues = { firstName, lastName, email, password, phone };
   const isChanged = useFormChanged(initialValues, currentValues);
+
+  if (!authchecked && !user) {
+    return (
+      <div className="mx-auto max-w-3xl px-5 sm:px-10 py-8 pb-24 animate-pulse" dir="rtl">
+        <div className="mb-8 h-24 rounded-3xl bg-gray-200/70" />
+        <div className="h-80 rounded-3xl bg-gray-200/70" />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-3xl px-5 sm:px-10 py-8 pb-24" dir="rtl">
@@ -160,15 +198,29 @@ const Profile = () => {
             >
               رمز عبور جدید (اختیاری)
             </label>
-            <input
-              type="password"
-              id="password"
-              dir="ltr"
-              value={password}
-              placeholder="در صورت نیاز به تغییر رمز، رمز جدید را وارد کنید"
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-left text-[14px] text-gray-900 focus:border-black focus:bg-white focus:outline-none transition"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                id="password"
+                dir="ltr"
+                value={password}
+                placeholder="در صورت نیاز به تغییر رمز، رمز جدید را وارد کنید"
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 pr-10 py-2.5 text-left text-[14px] text-gray-900 focus:border-black focus:bg-white focus:outline-none transition"
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? "مخفی کردن رمز عبور" : "نمایش رمز عبور"}
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
+            </div>
           </div>
         </div>
 

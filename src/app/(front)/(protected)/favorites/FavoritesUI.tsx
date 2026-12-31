@@ -10,22 +10,8 @@ import Link from "next/link";
 import { useState } from "react";
 import toast from "react-hot-toast";
 
-type discountVisibilityType = {
-  [productId: string]: boolean;
-};
-
 const FavoritesUI = ({ favorites }: { favorites: productType[] }) => {
   const [favoriteItems, setFavoriteItems] = useState<productType[]>(favorites);
-  const [discountVisibility, setDiscountVisibility] =
-    useState<discountVisibilityType>({});
-
-  const handleImageLoad = (productId: string) => {
-    setDiscountVisibility((prev) => ({ ...prev, [productId]: true }));
-  };
-
-  const handleImageError = (productId: string) => {
-    setDiscountVisibility((prev) => ({ ...prev, [productId]: false }));
-  };
 
   const handleRemoveFavorite = async (
     e: React.MouseEvent,
@@ -102,15 +88,15 @@ const FavoritesUI = ({ favorites }: { favorites: productType[] }) => {
               >
                 <div>
                   <div className="relative overflow-hidden rounded-xl bg-gray-50">
-                    {product.discountPercent > 0 &&
-                      discountVisibility[product.id] !== false && (
-                        <div className="absolute top-2.5 right-2.5 z-10 rounded-full bg-black px-2.5 py-1 font-vazir text-[11px] font-bold text-white shadow-xs">
-                          {formatPrice(product.discountPercent)}%
-                        </div>
-                      )}
+                    {product.discountPercent > 0 && (
+                      <div className="absolute top-2.5 right-2.5 z-10 rounded-full bg-black px-2.5 py-1 font-vazir text-[11px] font-bold text-white shadow-xs">
+                        {formatPrice(product.discountPercent)}%
+                      </div>
+                    )}
 
                     <button
                       type="button"
+                      aria-label={`حذف ${product.name} از علاقه‌مندی‌ها`}
                       title="حذف از علاقه‌مندی‌ها"
                       onClick={(e) => handleRemoveFavorite(e, product.id)}
                       className="absolute top-2.5 left-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-red-200 bg-white/95 text-red-600 shadow-xs transition hover:bg-red-600 hover:text-white cursor-pointer"
@@ -123,8 +109,6 @@ const FavoritesUI = ({ favorites }: { favorites: productType[] }) => {
                       height={350}
                       alt={product.name}
                       src={product.imageSrc}
-                      onLoad={() => handleImageLoad(product.id)}
-                      onError={() => handleImageError(product.id)}
                       className="aspect-square w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                   </div>

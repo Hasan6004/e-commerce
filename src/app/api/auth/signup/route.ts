@@ -1,4 +1,5 @@
 import { supabaseServer } from "@/lib/supabase/server";
+import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcrypt";
 import { z } from "zod";
@@ -12,6 +13,15 @@ const signupSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`signup:${ip}`, 8, 15 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "تعداد درخواست‌های ثبت‌نام بیش از حد مجاز است. لطفا بعدا تلاش کنید" },
+        { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+      );
+    }
+
     const reqBody = await req.json();
     const parsed = signupSchema.safeParse(reqBody);
 

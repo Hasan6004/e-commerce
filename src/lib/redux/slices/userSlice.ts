@@ -94,7 +94,7 @@ export const logout = createAsyncThunk<void, void, { rejectValue: string }>(
   "user/logout",
   async (_, { rejectWithValue }) => {
     try {
-      await axios.get("/api/auth/logout", { withCredentials: true });
+      await axios.post("/api/auth/logout", {}, { withCredentials: true });
     } catch {
       return rejectWithValue("خطا در خروج از حساب");
     }

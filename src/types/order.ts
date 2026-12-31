@@ -1,9 +1,18 @@
 export interface OrderItem {
   productId: string;
   quantity: number;
+  selectedSize?: string;
   name?: string;
   image?: string;
   price?: number;
+}
+
+export interface ShippingAddressSnapshot {
+  addressId?: string;
+  province: string;
+  city: string;
+  postalCode: string;
+  fullAddress: string;
 }
 
 export type OrderStatus =
@@ -20,4 +29,8 @@ export interface Order {
   totalPrice: number;
   status: OrderStatus;
   date: string;
+  shippingAddress?: ShippingAddressSnapshot;
+  couponCode?: string;
+  couponDiscount?: number;
+  paymentStatus?: string;
 }

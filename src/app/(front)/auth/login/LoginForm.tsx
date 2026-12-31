@@ -15,6 +15,9 @@ import { useDispatch } from "react-redux";
 import { fetchUser, loginUser } from "@/lib/redux/slices/userSlice";
 import { AppDispatch } from "@/lib/redux/store";
 
+const DEMO_LOGIN_ENABLED =
+  process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === "true";
+
 const LoginForm = () => {
   const router = useRouter();
   const dispatch = useDispatch<AppDispatch>();
@@ -163,36 +166,38 @@ const LoginForm = () => {
         <span>{isSubmitting ? "در حال ورود..." : "ورود"}</span>
       </button>
 
-      {/* Demo Portfolio Accounts */}
-      <div className="rounded-2xl border border-gray-200 bg-gray-50/80 p-3.5 space-y-2.5 font-vazir">
-        <p className="text-[12px] font-semibold text-gray-600 text-center">
-          ورود سریع با حساب آزمایشی (ویژه بازدید نمونه‌کار)
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <button
-            type="button"
-            disabled={isSubmitting || demoLoading !== null}
-            onClick={() => handleDemoLogin("customer")}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-[12px] font-semibold text-gray-800 hover:bg-gray-100 disabled:opacity-50 transition cursor-pointer"
-          >
-            <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
-            <span>
-              {demoLoading === "customer" ? "در حال ورود..." : "مشتری نمونه"}
-            </span>
-          </button>
-          <button
-            type="button"
-            disabled={isSubmitting || demoLoading !== null}
-            onClick={() => handleDemoLogin("admin")}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-[12px] font-semibold text-gray-800 hover:bg-gray-100 disabled:opacity-50 transition cursor-pointer"
-          >
-            <ShieldCheck className="h-3.5 w-3.5 text-blue-600" />
-            <span>
-              {demoLoading === "admin" ? "در حال ورود..." : "ادمین نمونه"}
-            </span>
-          </button>
+      {/* Demo Portfolio Accounts (only enabled when NEXT_PUBLIC_ENABLE_DEMO_LOGIN=true) */}
+      {DEMO_LOGIN_ENABLED && (
+        <div className="rounded-2xl border border-gray-200 bg-gray-50/80 p-3.5 space-y-2.5 font-vazir">
+          <p className="text-[12px] font-semibold text-gray-600 text-center">
+            ورود سریع با حساب آزمایشی (ویژه محیط تست / نمونه‌کار)
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={isSubmitting || demoLoading !== null}
+              onClick={() => handleDemoLogin("customer")}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-[12px] font-semibold text-gray-800 hover:bg-gray-100 disabled:opacity-50 transition cursor-pointer"
+            >
+              <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
+              <span>
+                {demoLoading === "customer" ? "در حال ورود..." : "مشتری نمونه"}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={isSubmitting || demoLoading !== null}
+              onClick={() => handleDemoLogin("admin")}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-[12px] font-semibold text-gray-800 hover:bg-gray-100 disabled:opacity-50 transition cursor-pointer"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-blue-600" />
+              <span>
+                {demoLoading === "admin" ? "در حال ورود..." : "ادمین نمونه"}
+              </span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="border-t border-gray-100 pt-4 text-center">
         <Link

@@ -22,7 +22,7 @@ const Hero = () => {
                   height={650}
                   key={item.id}
                   src={item.img}
-                  alt={item.id}
+                  alt={item.alt}
                   priority={item.id === "tech"}
                   className="h-[260px] sm:h-[360px] lg:h-[430px] w-full object-cover"
                 />

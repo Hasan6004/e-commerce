@@ -1,5 +1,12 @@
+import type { Metadata } from "next";
 import { Heart, ShieldCheck, Headphones, Truck } from "lucide-react";
 import Image from "next/image";
+
+export const metadata: Metadata = {
+  title: "درباره ما",
+  description: "آشنایی با فروشگاه اینترنتی زودبای، اهداف و ارزش‌های ما در خرید آنلاین امن و سریع.",
+  alternates: { canonical: "/about" },
+};
 
 export default function AboutPage() {
   return (

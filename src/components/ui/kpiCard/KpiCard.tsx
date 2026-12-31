@@ -39,9 +39,9 @@ const KpiCard = ({ title, value, change, iconSrc }: KpiCardProps) => {
       </div>
 
       <div className="mt-4 space-y-1">
-        <h4 className="font-vazir text-[13px] font-medium text-gray-500">
+        <h3 className="font-vazir text-[13px] font-medium text-gray-500">
           {title}
-        </h4>
+        </h3>
         <p className="font-vazir text-[20px] sm:text-[22px] font-bold text-gray-900">
           {formatPrice(value) || "۰"}
         </p>

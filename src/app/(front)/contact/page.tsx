@@ -1,5 +1,6 @@
 "use client";
 
+import axios from "axios";
 import { Clock, Mail, MapPin, Phone, Send } from "lucide-react";
 import { useState } from "react";
 import toast from "react-hot-toast";
@@ -9,8 +10,9 @@ export default function ContactPage() {
   const [email, setEmail] = useState("");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || !subject.trim() || !message.trim()) {
       toast.error("لطفا تمامی فیلدها را پر کنید", {
@@ -18,13 +20,36 @@ export default function ContactPage() {
       });
       return;
     }
-    toast.success("پیام شما با موفقیت ثبت شد", {
-      className: "font-vazir text-[14px] mt-10",
-    });
-    setName("");
-    setEmail("");
-    setSubject("");
-    setMessage("");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      toast.error("لطفا یک ایمیل معتبر وارد کنید", {
+        className: "font-vazir text-[14px] mt-10",
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await axios.post("/api/contact", {
+        name: name.trim(),
+        email: email.trim(),
+        subject: subject.trim(),
+        message: message.trim(),
+      });
+      toast.success("پیام شما با موفقیت ثبت شد", {
+        className: "font-vazir text-[14px] mt-10",
+      });
+      setName("");
+      setEmail("");
+      setSubject("");
+      setMessage("");
+    } catch (error) {
+      const msg = axios.isAxiosError(error)
+        ? error.response?.data?.error || "خطا در ارسال پیام"
+        : "خطا در ارسال پیام";
+      toast.error(msg, { className: "font-vazir text-[14px] mt-10" });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -92,41 +117,66 @@ export default function ContactPage() {
           </h2>
           <form className="space-y-4" onSubmit={handleSubmit}>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="contact-name" className="sr-only">
+                  نام و نام خانوادگی
+                </label>
+                <input
+                  id="contact-name"
+                  type="text"
+                  placeholder="نام و نام خانوادگی"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-[14px] text-gray-900 placeholder-gray-400 focus:border-black focus:bg-white focus:outline-none transition"
+                />
+              </div>
+              <div>
+                <label htmlFor="contact-email" className="sr-only">
+                  ایمیل
+                </label>
+                <input
+                  id="contact-email"
+                  type="email"
+                  placeholder="ایمیل"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-[14px] text-gray-900 placeholder-gray-400 focus:border-black focus:bg-white focus:outline-none transition"
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="contact-subject" className="sr-only">
+                موضوع پیام
+              </label>
               <input
+                id="contact-subject"
                 type="text"
-                placeholder="نام و نام خانوادگی"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-[14px] text-gray-900 placeholder-gray-400 focus:border-black focus:bg-white focus:outline-none transition"
-              />
-              <input
-                type="email"
-                placeholder="ایمیل"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                placeholder="موضوع پیام"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
                 className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-[14px] text-gray-900 placeholder-gray-400 focus:border-black focus:bg-white focus:outline-none transition"
               />
             </div>
-            <input
-              type="text"
-              placeholder="موضوع پیام"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-[14px] text-gray-900 placeholder-gray-400 focus:border-black focus:bg-white focus:outline-none transition"
-            />
-            <textarea
-              placeholder="متن پیام شما..."
-              rows={5}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-[14px] text-gray-900 placeholder-gray-400 focus:border-black focus:bg-white focus:outline-none transition resize-none"
-            ></textarea>
+            <div>
+              <label htmlFor="contact-message" className="sr-only">
+                متن پیام شما
+              </label>
+              <textarea
+                id="contact-message"
+                placeholder="متن پیام شما..."
+                rows={5}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-[14px] text-gray-900 placeholder-gray-400 focus:border-black focus:bg-white focus:outline-none transition resize-none"
+              ></textarea>
+            </div>
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-black py-3 text-[15px] font-bold text-white shadow-sm transition hover:bg-neutral-800 cursor-pointer"
+              disabled={submitting}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-black py-3 text-[15px] font-bold text-white shadow-sm transition hover:bg-neutral-800 disabled:opacity-50 cursor-pointer"
             >
               <Send className="h-4 w-4" />
-              <span>ارسال پیام</span>
+              <span>{submitting ? "در حال ارسال..." : "ارسال پیام"}</span>
             </button>
           </form>
         </div>
@@ -139,6 +189,7 @@ export default function ContactPage() {
         </h2>
         <div className="w-full h-72 rounded-2xl overflow-hidden border border-gray-200">
           <iframe
+            title="موقعیت فروشگاه اینترنتی زودبای روی نقشه تهران"
             src="https://maps.google.com/maps?q=Tehran&t=&z=13&ie=UTF8&iwloc=&output=embed"
             width="100%"
             height="100%"

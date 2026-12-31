@@ -1,5 +1,15 @@
+import type { Metadata } from "next";
 import ProductsUI from "./ProductsUI";
 import { getProducts } from "@/lib/products/queries";
+
+export const metadata: Metadata = {
+  title: "همه محصولات",
+  description:
+    "مشاهده، فیلتر و مقایسه تمام کالاهای موجود در فروشگاه اینترنتی زودبای با قیمت شفاف و ارسال سریع.",
+  alternates: {
+    canonical: "/products",
+  },
+};
 
 type Props = {
   searchParams: Promise<{ search?: string }>;

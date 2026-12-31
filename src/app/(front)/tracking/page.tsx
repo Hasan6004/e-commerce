@@ -1,5 +1,12 @@
+import type { Metadata } from "next";
 import { ArrowLeft, PackageSearch } from "lucide-react";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "پیگیری سفارش",
+  description: "راهنمای مشاهده وضعیت و پیگیری سفارش‌های ثبت‌شده در حساب کاربری زودبای.",
+  alternates: { canonical: "/tracking" },
+};
 
 const steps = [
   {

@@ -1,9 +1,19 @@
 import { ProductReview } from "@/types/poductType";
 
+export function summarizeReviews(reviews: ProductReview[]) {
+  const sum = reviews.reduce((acc, r) => acc + r.rating, 0);
+  const rating =
+    reviews.length > 0 ? Math.round((sum / reviews.length) * 10) / 10 : 0;
+
+  return {
+    reviews,
+    rating,
+    reviewCount: reviews.length,
+  };
+}
+
 export function extractSpecsAndReviews(
   rawSpecs: Record<string, unknown> | null | undefined,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _productKey?: string,
 ): {
   cleanSpecs: Record<string, string> | undefined;
   reviews: ProductReview[];
@@ -20,6 +30,7 @@ export function extractSpecsAndReviews(
           (item): item is ProductReview =>
             typeof item === "object" &&
             item !== null &&
+            !String((item as ProductReview).id ?? "").startsWith("init-") &&
             typeof (item as ProductReview).rating === "number" &&
             typeof (item as ProductReview).comment === "string",
         );
@@ -29,16 +40,9 @@ export function extractSpecsAndReviews(
     }
   }
 
-  const sum = storedReviews.reduce((acc, r) => acc + r.rating, 0);
-  const rating =
-    storedReviews.length > 0
-      ? Math.round((sum / storedReviews.length) * 10) / 10
-      : 0;
-
+  const summary = summarizeReviews(storedReviews);
   return {
     cleanSpecs: Object.keys(cleanSpecs).length > 0 ? cleanSpecs : undefined,
-    reviews: storedReviews,
-    rating,
-    reviewCount: storedReviews.length,
+    ...summary,
   };
 }

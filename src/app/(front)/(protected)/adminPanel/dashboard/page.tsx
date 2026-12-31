@@ -11,8 +11,8 @@ import RecentOrders, {
 import { DashboardSkeleton } from "@/components/ui/skeleton/Skeletons";
 import formatPrice from "@/lib/utils/formatPrice";
 import axios from "axios";
-import { LayoutDashboard } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AlertTriangle, LayoutDashboard, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 
 interface DashboardResponse {
   kpis: {
@@ -33,25 +33,49 @@ interface DashboardResponse {
 const DashboardPage = () => {
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await axios.get<DashboardResponse>("/api/admin/dashboard", {
+        withCredentials: true,
+      });
+      setData(res.data);
+    } catch {
+      setError("خطا در دریافت اطلاعات داشبورد. لطفا اتصال خود را بررسی کنید.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const loadDashboard = async () => {
-      try {
-        const res = await axios.get<DashboardResponse>("/api/admin/dashboard", {
-          withCredentials: true,
-        });
-        setData(res.data);
-      } catch {
-        // Keep defaults if request fails
-      } finally {
-        setLoading(false);
-      }
-    };
     loadDashboard();
-  }, []);
+  }, [loadDashboard]);
 
   if (loading && !data) {
     return <DashboardSkeleton />;
+  }
+
+  if (error && !data) {
+    return (
+      <div
+        className="flex flex-col items-center justify-center gap-4 rounded-3xl border border-red-200 bg-red-50/60 p-10 text-center font-vazir"
+        dir="rtl"
+      >
+        <AlertTriangle className="h-10 w-10 text-red-600" />
+        <p className="text-[15px] font-bold text-gray-900">{error}</p>
+        <button
+          type="button"
+          onClick={loadDashboard}
+          className="inline-flex items-center gap-2 rounded-xl bg-black px-5 py-2.5 text-[13px] font-bold text-white hover:bg-neutral-800 cursor-pointer"
+        >
+          <RotateCcw className="h-4 w-4" />
+          <span>تلاش مجدد</span>
+        </button>
+      </div>
+    );
   }
 
   return (

@@ -1,4 +1,4 @@
-import { Order, OrderItem, OrderStatus } from "@/types/order";
+import { Order, OrderItem, OrderStatus, ShippingAddressSnapshot } from "@/types/order";
 import staticProducts from "@/lib/constants/products";
 import { supabaseServer } from "../supabase/server";
 
@@ -11,8 +11,13 @@ interface DbOrderProduct {
 }
 
 interface DbOrderItemRow {
-  product_id: string | number;
+  product_id: string | number | null;
+  product_uuid?: string | null;
   quantity: number;
+  product_name?: string | null;
+  unit_price?: number | null;
+  product_image?: string | null;
+  selected_size?: string | null;
 }
 
 interface DbOrderRow {
@@ -22,10 +27,36 @@ interface DbOrderRow {
   status: OrderStatus;
   order_date: string;
   total_price: number;
+  shipping_address?: ShippingAddressSnapshot | null;
+  coupon_code?: string | null;
+  coupon_discount?: number | null;
+  payment_status?: string | null;
   order_items?: DbOrderItemRow[];
 }
 
-const ORDER_SELECT = `
+const ORDER_SELECT_FULL = `
+  id,
+  order_number,
+  user_id,
+  status,
+  order_date,
+  total_price,
+  shipping_address,
+  coupon_code,
+  coupon_discount,
+  payment_status,
+  order_items (
+    product_id,
+    product_uuid,
+    quantity,
+    product_name,
+    unit_price,
+    product_image,
+    selected_size
+  )
+`;
+
+const ORDER_SELECT_LEGACY = `
   id,
   order_number,
   user_id,
@@ -39,21 +70,10 @@ const ORDER_SELECT = `
 `;
 
 /**
- * Builds a lookup map from both UUID and legacy numeric product IDs to product metadata.
- * `order_items.product_id` stores legacy numeric IDs while `products.id` is a UUID.
+ * Loads DB product metadata solely for enriching legacy pre-snapshot orders.
  */
 async function loadProductLookup(): Promise<Map<string, DbOrderProduct>> {
   const productMap = new Map<string, DbOrderProduct>();
-
-  for (const sp of staticProducts) {
-    productMap.set(String(sp.id), {
-      id: sp.id,
-      slug: sp.slug,
-      name: sp.name,
-      image_src: sp.imageSrc,
-      price: sp.price,
-    });
-  }
 
   const { data } = await supabaseServer
     .from("products")
@@ -79,20 +99,52 @@ async function loadProductLookup(): Promise<Map<string, DbOrderProduct>> {
 }
 
 export async function fetchUserOrders(userId: string) {
-  const { data, error } = await supabaseServer
+  let { data, error } = await supabaseServer
     .from("orders")
-    .select(ORDER_SELECT)
+    .select(ORDER_SELECT_FULL)
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
+
+  if (error && (error.code === "42703" || error.code === "PGRST204")) {
+    const retry = await supabaseServer
+      .from("orders")
+      .select(ORDER_SELECT_LEGACY)
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+    data = retry.data as typeof data;
+    error = retry.error;
+  }
 
   if (error) {
     return { orders: null, error: "خطا در دریافت سفارش‌ها" };
   }
 
-  const productMap = await loadProductLookup();
   const rows = (data as unknown as DbOrderRow[]) ?? [];
+  const needsProductFallback = rows.some((row) =>
+    (row.order_items ?? []).some(
+      (item) => !item.product_name || item.unit_price === undefined || item.unit_price === null,
+    ),
+  );
+
+  const [{ data: userRow }, productMap] = await Promise.all([
+    supabaseServer
+      .from("users")
+      .select("id, first_name, last_name")
+      .eq("id", userId)
+      .maybeSingle(),
+    needsProductFallback
+      ? loadProductLookup()
+      : Promise.resolve(new Map<string, DbOrderProduct>()),
+  ]);
+
+  const userNameMap = new Map<string, string>();
+  if (userRow) {
+    const full = `${userRow.first_name ?? ""} ${userRow.last_name ?? ""}`.trim();
+    if (full) userNameMap.set(String(userRow.id), full);
+  }
+
   return {
-    orders: rows.map((row) => mapOrder(row, productMap)),
+    orders: rows.map((row) => mapOrder(row, productMap, userNameMap)),
     error: null,
   };
 }
@@ -105,22 +157,25 @@ export interface AdminOrderFilters {
   date?: string;
 }
 
-export async function fetchAllOrders(filters: AdminOrderFilters = {}) {
+async function runAdminOrdersQuery(
+  selectFields: string,
+  filters: AdminOrderFilters,
+) {
   const { page = 1, limit = 8, status, search, date } = filters;
+  const from = (page - 1) * limit;
+  const to = from + limit - 1;
 
   let query = supabaseServer
     .from("orders")
-    .select(ORDER_SELECT, { count: "exact" })
+    .select(selectFields, { count: "exact" })
     .order("created_at", { ascending: false });
 
   if (status && status !== "همه") {
     query = query.eq("status", status);
   }
-
   if (date) {
     query = query.eq("order_date", date);
   }
-
   if (search) {
     const trimmed = search
       .trim()
@@ -130,25 +185,51 @@ export async function fetchAllOrders(filters: AdminOrderFilters = {}) {
     }
   }
 
-  const from = (page - 1) * limit;
-  const to = from + limit - 1;
-  query = query.range(from, to);
+  return query.range(from, to);
+}
 
-  const { data, count, error } = await query;
+export async function fetchAllOrders(filters: AdminOrderFilters = {}) {
+  let { data, count, error } = await runAdminOrdersQuery(
+    ORDER_SELECT_FULL,
+    filters,
+  );
+
+  if (error && (error.code === "42703" || error.code === "PGRST204")) {
+    const retry = await runAdminOrdersQuery(ORDER_SELECT_LEGACY, filters);
+    data = retry.data;
+    count = retry.count;
+    error = retry.error;
+  }
 
   if (error) {
     return { orders: null, totalCount: 0, error: "خطا در دریافت سفارش‌ها" };
   }
 
-  const [{ data: allStatuses }, { data: allUsers }, productMap] =
-    await Promise.all([
-      supabaseServer.from("orders").select("status"),
-      supabaseServer.from("users").select("id, first_name, last_name"),
-      loadProductLookup(),
-    ]);
+  const rows = (data as unknown as DbOrderRow[]) ?? [];
+  const uniqueUserIds = Array.from(
+    new Set(rows.map((r) => String(r.user_id)).filter(Boolean)),
+  );
+  const needsProductFallback = rows.some((row) =>
+    (row.order_items ?? []).some(
+      (item) => !item.product_name || item.unit_price === undefined || item.unit_price === null,
+    ),
+  );
+
+  const [{ data: allStatuses }, usersRes, productMap] = await Promise.all([
+    supabaseServer.from("orders").select("status"),
+    uniqueUserIds.length > 0
+      ? supabaseServer
+          .from("users")
+          .select("id, first_name, last_name")
+          .in("id", uniqueUserIds)
+      : Promise.resolve({ data: [] as { id: string; first_name?: string; last_name?: string }[] }),
+    needsProductFallback
+      ? loadProductLookup()
+      : Promise.resolve(new Map<string, DbOrderProduct>()),
+  ]);
 
   const userNameMap = new Map<string, string>();
-  for (const u of (allUsers as { id: string; first_name?: string; last_name?: string }[]) ?? []) {
+  for (const u of (usersRes.data as { id: string; first_name?: string; last_name?: string }[]) ?? []) {
     const full = `${u.first_name ?? ""} ${u.last_name ?? ""}`.trim();
     if (full) userNameMap.set(String(u.id), full);
   }
@@ -160,7 +241,6 @@ export async function fetchAllOrders(filters: AdminOrderFilters = {}) {
     shipped: allStatuses?.filter((o) => o.status === "حمل شده").length ?? 0,
   };
 
-  const rows = (data as unknown as DbOrderRow[]) ?? [];
   return {
     orders: rows.map((row) => mapOrder(row, productMap, userNameMap)),
     totalCount: count ?? rows.length,
@@ -175,13 +255,22 @@ function mapOrder(
   userNameMap?: Map<string, string>,
 ): Order {
   const items: OrderItem[] = (row.order_items ?? []).map((item) => {
-    const product = productMap.get(String(item.product_id));
+    const lookupKey = String(item.product_uuid ?? item.product_id ?? "");
+    const fallbackProduct = productMap.get(lookupKey);
+    const snapshotPrice =
+      item.unit_price !== undefined && item.unit_price !== null
+        ? Number(item.unit_price)
+        : undefined;
+
     return {
-      productId: String(item.product_id),
+      productId: lookupKey,
       quantity: item.quantity,
-      name: product?.name,
-      image: product?.image_src,
-      price: product?.price ? Number(product.price) : undefined,
+      ...(item.selected_size ? { selectedSize: item.selected_size } : {}),
+      name: item.product_name ?? fallbackProduct?.name,
+      image: item.product_image ?? fallbackProduct?.image_src,
+      price:
+        snapshotPrice ??
+        (fallbackProduct?.price ? Number(fallbackProduct.price) : undefined),
     };
   });
 
@@ -192,6 +281,10 @@ function mapOrder(
     status: row.status,
     date: row.order_date,
     totalPrice: Number(row.total_price),
+    ...(row.shipping_address ? { shippingAddress: row.shipping_address } : {}),
+    ...(row.coupon_code ? { couponCode: row.coupon_code } : {}),
+    ...(row.coupon_discount ? { couponDiscount: Number(row.coupon_discount) } : {}),
+    ...(row.payment_status ? { paymentStatus: row.payment_status } : {}),
     products: items,
   };
 }

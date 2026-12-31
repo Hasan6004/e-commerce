@@ -3,7 +3,12 @@ import { ArrowLeft } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
-const Categories = () => {
+const Categories = ({
+  headingLevel = "h2",
+}: {
+  headingLevel?: "h1" | "h2";
+}) => {
+  const HeadingTag = headingLevel;
   return (
     <section className="mx-auto max-w-7xl px-4 sm:px-8 mt-10 sm:mt-14" dir="rtl">
       <div className="relative overflow-hidden rounded-3xl border border-gray-200/80 bg-gradient-to-br from-gray-50 via-white to-gray-100 p-6 sm:p-10 shadow-xs">
@@ -12,9 +17,9 @@ const Categories = () => {
             <span className="inline-block rounded-full bg-gray-100 border border-gray-200 px-3 py-0.5 font-vazir text-[11px] font-bold text-gray-700 mb-2">
               دسترسی سریع به بخش‌ها
             </span>
-            <h2 className="font-vazir text-[24px] sm:text-[30px] md:text-[34px] font-bold text-gray-900">
+            <HeadingTag className="font-vazir text-[24px] sm:text-[30px] md:text-[34px] font-bold text-gray-900">
               دسته‌بندی‌ کالاها
-            </h2>
+            </HeadingTag>
           </div>
 
           <Link

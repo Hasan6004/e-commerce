@@ -61,8 +61,27 @@ export default function ProductDetailsPage({
   const router = useRouter();
   const dispatch = useDispatch<AppDispatch>();
   const cartItems = useSelector((state: RootState) => state.cart);
-  const { isAuthenticated } = useSelector((state: RootState) => state.user);
+  const { isAuthenticated, user } = useSelector(
+    (state: RootState) => state.user,
+  );
   const [isInFavorites, setIsInFavorites] = useState<boolean>(isFavorite);
+
+  const sizeEntries = product.sizeStock
+    ? Object.entries(product.sizeStock)
+    : [];
+  const hasSizeVariants = sizeEntries.length > 0;
+  const firstAvailableSize = sizeEntries.find(([, qty]) => qty > 0)?.[0] ?? "";
+  const [selectedSize, setSelectedSize] = useState<string>(firstAvailableSize);
+
+  const effectiveMaxStock = hasSizeVariants
+    ? selectedSize
+      ? (product.sizeStock?.[selectedSize] ?? 0)
+      : 0
+    : product.inStock;
+
+  const userAlreadyReviewed = Boolean(
+    user?.id && reviewsList.some((r) => r.userId === String(user.id)),
+  );
 
   const matchedCategory = categories.find(
     (c) => c.category === product.category,
@@ -80,16 +99,38 @@ export default function ProductDetailsPage({
       return;
     }
 
-    const cartProduct = cartItems.find((item) => item.id === product?.id);
+    if (hasSizeVariants && !selectedSize) {
+      toast.error("لطفا ابتدا سایز موردنظر خود را انتخاب کنید", {
+        className: "font-vazir text-[14px] sm:text-[16px] mt-10",
+      });
+      return;
+    }
+
+    if (effectiveMaxStock <= 0) {
+      toast.error("موجودی محصول موردنظر کافی نیست", {
+        className: "font-vazir text-[14px] sm:text-[16px] mt-10",
+      });
+      return;
+    }
+
+    const cartProduct = cartItems.find(
+      (item) =>
+        item.id === product?.id &&
+        (item.selectedSize ?? "") === (hasSizeVariants ? selectedSize : ""),
+    );
     if (cartProduct) {
-      if (product.inStock - cartProduct.quantity <= 0) {
+      if (effectiveMaxStock - cartProduct.quantity <= 0) {
         toast.error("موجودی محصول موردنظر کافی نیست", {
           className: "font-vazir text-[14px] sm:text-[16px] mt-10",
         });
         return;
       }
       dispatch(
-        incrementQuantity({ id: product.id, inStock: product.inStock }),
+        incrementQuantity({
+          id: product.id,
+          ...(hasSizeVariants ? { selectedSize } : {}),
+          inStock: effectiveMaxStock,
+        }),
       );
     } else {
       dispatch(
@@ -100,7 +141,8 @@ export default function ProductDetailsPage({
           quantity: 1,
           image: product.imageSrc,
           discountPercent: product.discountPercent,
-          inStock: product.inStock,
+          inStock: effectiveMaxStock,
+          ...(hasSizeVariants ? { selectedSize } : {}),
         }),
       );
     }
@@ -356,6 +398,48 @@ export default function ProductDetailsPage({
             </div>
           )}
 
+          {/* Size Variants (e.g. shoes) */}
+          {hasSizeVariants && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-vazir text-[14px] font-semibold text-gray-700">
+                  انتخاب سایز:
+                </span>
+                {selectedSize && (
+                  <span className="font-vazir text-[12px] text-gray-500">
+                    موجودی سایز {selectedSize}:{" "}
+                    <strong className="text-gray-900">
+                      {formatPrice(product.sizeStock?.[selectedSize] ?? 0)} عدد
+                    </strong>
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {sizeEntries.map(([size, stock]) => {
+                  const isAvailable = stock > 0;
+                  const isSelected = selectedSize === size;
+                  return (
+                    <button
+                      key={size}
+                      type="button"
+                      disabled={!isAvailable}
+                      onClick={() => setSelectedSize(size)}
+                      className={`min-w-[52px] rounded-xl border px-3.5 py-2 font-vazir text-[13px] font-bold transition ${
+                        !isAvailable
+                          ? "border-gray-200 bg-gray-100 text-gray-400 line-through cursor-not-allowed opacity-60"
+                          : isSelected
+                            ? "border-black bg-black text-white shadow-xs cursor-pointer"
+                            : "border-gray-200 bg-white text-gray-800 hover:border-gray-400 cursor-pointer"
+                      }`}
+                    >
+                      {size}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Price & Actions Card */}
           <div className="rounded-2xl border border-gray-200/80 bg-gray-50/70 p-5 sm:p-6 flex flex-col gap-5">
             {product.inStock === 0 ? (
@@ -511,6 +595,11 @@ export default function ProductDetailsPage({
             ) : (
               <div className="space-y-6 font-vazir">
                 {/* New Review Form */}
+                {userAlreadyReviewed ? (
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] font-medium text-emerald-700">
+                    شما قبلاً دیدگاه خود را برای این محصول ثبت کرده‌اید.
+                  </div>
+                ) : (
                 <div className="relative rounded-2xl border border-gray-200/80 bg-gray-50/70 p-4 overflow-hidden">
                   <form
                     onSubmit={handleSubmitReview}
@@ -586,6 +675,7 @@ export default function ProductDetailsPage({
                     </div>
                   )}
                 </div>
+                )}
 
                 {/* Reviews List */}
                 <div className="space-y-3">

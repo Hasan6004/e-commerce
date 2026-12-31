@@ -1,6 +1,5 @@
-import { productType } from "@/types/poductType";
-import staticProducts from "@/lib/constants/products";
-import { extractSpecsAndReviews } from "@/lib/reviews/helpers";
+import { ProductReview, productType } from "@/types/poductType";
+import { extractSpecsAndReviews, summarizeReviews } from "@/lib/reviews/helpers";
 import { isFavorite } from "../favorites.ts/queries";
 import { supabaseServer } from "../supabase/server";
 
@@ -19,78 +18,97 @@ export interface DbProductRow {
   price: number;
   discount_percent: number;
   in_stock: number;
+  size_stock?: Record<string, unknown> | null;
   color?: string;
   category: string;
   href: string;
   image_src: string;
   description: string;
-  specs?: Record<string, string>;
+  specs?: Record<string, unknown>;
   is_active: boolean;
   created_at?: string;
   updated_at?: string;
 }
 
-function isConnectionError(error: { message?: string; code?: string } | null) {
-  if (!error) return false;
-  const msg = (error.message ?? "").toLowerCase();
-  return (
-    !error.code ||
-    msg.includes("fetch failed") ||
-    msg.includes("enotfound") ||
-    msg.includes("econnrefused") ||
-    msg.includes("etimedout")
-  );
+interface DbReviewRow {
+  id: string;
+  product_id: string;
+  user_id: string;
+  user_name: string;
+  rating: number;
+  comment: string;
+  created_at: string;
 }
 
-function filterStaticProducts(options: ProductFilters): productType[] {
-  const { list, category, limit = 0, includeInactive = false } = options;
-  let result = [...staticProducts];
-
-  if (!includeInactive) {
-    result = result.filter((p) => p.isActive);
+function parseSizeStock(
+  raw: Record<string, unknown> | null | undefined,
+): Record<string, number> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const result: Record<string, number> = {};
+  for (const [size, count] of Object.entries(raw)) {
+    const qty = Number(count);
+    if (size.trim() && Number.isFinite(qty) && qty >= 0) {
+      result[size.trim()] = Math.trunc(qty);
+    }
   }
-
-  if (list === "discounted") {
-    result = result.filter((p) => p.discountPercent > 0);
-  }
-
-  if (category) {
-    result = result.filter((p) => {
-      if (p.category === category) return true;
-      if (category === "کفش") {
-        return p.category === "لباس" && p.name.includes("کفش");
-      }
-      if (category === "پوشاک") {
-        return p.category === "لباس" && !p.name.includes("کفش");
-      }
-      return false;
-    });
-  }
-
-  if (list === "discounted" && limit > 0) {
-    result = result.slice(0, limit);
-  }
-
-  return result.map((p) => {
-    const summary = extractSpecsAndReviews(
-      p.specs as Record<string, unknown> | undefined,
-      String(p.id),
-    );
-    return {
-      ...p,
-      specs: summary.cleanSpecs,
-      rating: summary.rating,
-      reviewCount: summary.reviewCount,
-      reviews: summary.reviews,
-    };
-  });
+  return Object.keys(result).length > 0 ? result : undefined;
 }
+
+function mapReviewRows(rows: DbReviewRow[]): ProductReview[] {
+  return rows.map((r) => ({
+    id: String(r.id),
+    userId: String(r.user_id),
+    userName: r.user_name,
+    rating: Number(r.rating),
+    comment: r.comment,
+    createdAt: new Intl.DateTimeFormat("fa-IR-u-ca-persian").format(
+      new Date(r.created_at),
+    ),
+  }));
+}
+
+async function fetchReviewsByProductIds(
+  productIds: string[],
+): Promise<Map<string, ProductReview[]> | null> {
+  if (productIds.length === 0) return new Map();
+
+  const { data, error } = await supabaseServer
+    .from("reviews")
+    .select("id, product_id, user_id, user_name, rating, comment, created_at")
+    .in("product_id", productIds)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    // Table not created yet -> signal caller to use specs.__reviews only if any exist
+    if (error.code === "PGRST205" || error.code === "42P01") {
+      return null;
+    }
+    return new Map();
+  }
+
+  const byProduct = new Map<string, ProductReview[]>();
+  const rows = (data as DbReviewRow[]) ?? [];
+  const grouped = new Map<string, DbReviewRow[]>();
+  for (const row of rows) {
+    const pid = String(row.product_id);
+    const list = grouped.get(pid) ?? [];
+    list.push(row);
+    grouped.set(pid, list);
+  }
+  for (const [pid, list] of grouped.entries()) {
+    byProduct.set(pid, mapReviewRows(list));
+  }
+  return byProduct;
+}
+
+const PRODUCT_COLUMNS =
+  "id, slug, brand, name, price, discount_percent, in_stock, size_stock, color, category, href, image_src, description, specs, is_active, created_at, updated_at";
 
 export async function getProducts(options: ProductFilters = {}) {
   const { list, category, limit = 0, includeInactive = false } = options;
 
   try {
-    let query = supabaseServer.from("products").select("*");
+    let query = supabaseServer.from("products").select(PRODUCT_COLUMNS);
 
     if (!includeInactive) {
       query = query.eq("is_active", true);
@@ -115,22 +133,23 @@ export async function getProducts(options: ProductFilters = {}) {
     const { data, error } = await query;
 
     if (error) {
-      if (isConnectionError(error)) {
-        console.warn(
-          "[Supabase Fallback] Using local catalog because DB is unreachable:",
-          error.message,
-        );
-        return {
-          products: filterStaticProducts(options),
-          error: null,
-          fromFallback: true,
-        };
-      }
-      return { products: null, error: "خطا در دریافت محصولات" };
+      return {
+        products: null,
+        error: "خطا در برقراری ارتباط با پایگاه داده",
+        statusCode: 503,
+      };
     }
 
-    let mappedData = ((data as DbProductRow[]) ?? []).map((product) =>
-      productMapper(product),
+    const rows = (data as DbProductRow[]) ?? [];
+    const reviewsByProduct = await fetchReviewsByProductIds(
+      rows.map((r) => String(r.id)),
+    );
+
+    let mappedData = rows.map((product) =>
+      productMapper(
+        product,
+        reviewsByProduct ? (reviewsByProduct.get(String(product.id)) ?? []) : undefined,
+      ),
     );
 
     if (category === "کفش") {
@@ -147,16 +166,12 @@ export async function getProducts(options: ProductFilters = {}) {
       );
     }
 
-    return { products: mappedData, error: null };
-  } catch (err) {
-    console.warn(
-      "[Supabase Fallback] Exception connecting to DB, using local catalog:",
-      err instanceof Error ? err.message : err,
-    );
+    return { products: mappedData, error: null, statusCode: 200 };
+  } catch {
     return {
-      products: filterStaticProducts(options),
-      error: null,
-      fromFallback: true,
+      products: null,
+      error: "خطا در برقراری ارتباط با پایگاه داده",
+      statusCode: 503,
     };
   }
 }
@@ -167,52 +182,77 @@ export async function getProduct(slug: string) {
       .from("products")
       .select("*")
       .eq("slug", slug)
-      .single();
+      .maybeSingle();
 
-    if (error || !data) {
-      if (isConnectionError(error)) {
-        console.warn(
-          "[Supabase Fallback] Using local product because DB is unreachable:",
-          error?.message,
-        );
-        const fallbackProduct = staticProducts.find((p) => p.slug === slug);
-        if (!fallbackProduct) {
-          return { product: null, isFavorite: false, error: "محصول یافت نشد" };
-        }
-        return {
-          product: fallbackProduct,
-          isFavorite: false,
-          error: null,
-        };
-      }
-      return { product: null, isFavorite: false, error: "خطا در دریافت محصول" };
+    if (error) {
+      return {
+        product: null,
+        isFavorite: false,
+        error: "خطا در برقراری ارتباط با پایگاه داده",
+        statusCode: 503,
+      };
     }
 
-    const isFavoriteResult = await isFavorite(String(data.id));
+    if (!data) {
+      return {
+        product: null,
+        isFavorite: false,
+        error: "محصول موردنظر یافت نشد",
+        statusCode: 404,
+      };
+    }
+
+    const productId = String(data.id);
+    const [isFavoriteResult, reviewsByProduct] = await Promise.all([
+      isFavorite(productId),
+      fetchReviewsByProductIds([productId]),
+    ]);
 
     return {
-      product: productMapper(data as DbProductRow),
+      product: productMapper(
+        data as DbProductRow,
+        reviewsByProduct ? (reviewsByProduct.get(productId) ?? []) : undefined,
+      ),
       isFavorite: isFavoriteResult,
       error: null,
+      statusCode: 200,
     };
   } catch {
-    const fallbackProduct = staticProducts.find((p) => p.slug === slug);
-    if (!fallbackProduct) {
-      return { product: null, isFavorite: false, error: "خطا در دریافت محصول" };
-    }
     return {
-      product: fallbackProduct,
+      product: null,
       isFavorite: false,
-      error: null,
+      error: "خطا در برقراری ارتباط با پایگاه داده",
+      statusCode: 503,
     };
   }
 }
 
-export function productMapper(product: DbProductRow): productType {
-  const summary = extractSpecsAndReviews(
-    product.specs as Record<string, unknown> | undefined,
-    String(product.id),
-  );
+export function productMapper(
+  product: DbProductRow,
+  tableReviews?: ProductReview[],
+): productType {
+  const extracted = extractSpecsAndReviews(product.specs);
+  const finalReviews =
+    tableReviews !== undefined
+      ? summarizeReviews(tableReviews)
+      : {
+          reviews: extracted.reviews,
+          rating: extracted.rating,
+          reviewCount: extracted.reviewCount,
+        };
+
+  const sizeStock = parseSizeStock(product.size_stock);
+  const computedStock = sizeStock
+    ? Object.values(sizeStock).reduce((acc, n) => acc + n, 0)
+    : product.in_stock;
+
+  const normalizedCategory =
+    product.category === "لباس"
+      ? product.name.includes("کفش")
+        ? "کفش"
+        : "پوشاک"
+      : product.category;
+
   return {
     id: String(product.id),
     slug: product.slug,
@@ -220,16 +260,17 @@ export function productMapper(product: DbProductRow): productType {
     name: product.name,
     price: Number(product.price),
     discountPercent: product.discount_percent,
-    inStock: product.in_stock,
+    inStock: computedStock,
+    ...(sizeStock ? { sizeStock } : {}),
     color: product.color,
-    category: product.category,
+    category: normalizedCategory,
     href: product.href,
     imageSrc: product.image_src,
     description: product.description,
-    specs: summary.cleanSpecs,
-    rating: summary.rating,
-    reviewCount: summary.reviewCount,
-    reviews: summary.reviews,
+    specs: extracted.cleanSpecs,
+    rating: finalReviews.rating,
+    reviewCount: finalReviews.reviewCount,
+    reviews: finalReviews.reviews,
     isActive: product.is_active,
     createdAt: product.created_at,
     updatedAt: product.updated_at,
