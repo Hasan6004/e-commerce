@@ -8,31 +8,35 @@ const StepIndicator = ({
   step: number;
 }) => {
   return (
-    <div className="flex flex-row justify-center items-center gap-1 mb-4">
-      {Array.from({ length: numOfSteps }).map((_, index) => (
-        <Fragment key={index}>
-          <div
-            className={`w-[30px] h-[30px] ${
-              step === index + 1 ? "border-3" : "bg-black"
-            } rounded-[50%] flex justify-center items-center`}
-          >
-            {step === index + 1 ? (
-              <p className="text-black font-vazir font-bold text-[16px]">
-                {index + 1}
-              </p>
-            ) : (
-              <span className="text-white font-bold">&#10003;</span>
-            )}
-          </div>
-          {index !== numOfSteps - 1 && (
+    <div className="flex flex-row justify-center items-center gap-2 mb-4" dir="rtl">
+      {Array.from({ length: numOfSteps }).map((_, index) => {
+        const stepNumber = index + 1;
+        const isCompleted = stepNumber < step;
+        const isCurrent = stepNumber === step;
+
+        return (
+          <Fragment key={stepNumber}>
             <div
-              className={`w-[50px] ${
-                step === 1 ? "h-[0.5px]" : "h-[3px]"
-              } bg-black`}
-            />
-          )}
-        </Fragment>
-      ))}
+              className={`w-8 h-8 rounded-full flex justify-center items-center font-vazir text-[13px] font-bold transition ${
+                isCompleted
+                  ? "bg-black text-white shadow-xs"
+                  : isCurrent
+                    ? "border-2 border-black dark:border-slate-200 bg-white text-black shadow-xs"
+                    : "border border-gray-300 bg-gray-50 text-gray-400"
+              }`}
+            >
+              {isCompleted ? "✓" : stepNumber}
+            </div>
+            {index !== numOfSteps - 1 && (
+              <div
+                className={`w-12 h-[2px] rounded-full transition ${
+                  isCompleted ? "bg-black" : "bg-gray-200 dark:bg-slate-700"
+                }`}
+              />
+            )}
+          </Fragment>
+        );
+      })}
     </div>
   );
 };
